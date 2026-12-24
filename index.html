@@ -31,7 +31,7 @@
       overflow: hidden;
     }
 
-    /* Minimal breathing play/pause dot */
+    /* Minimal breathing play/pause dot (synchronized with the waveform breath in JS) */
     .wave-dot-hit {
       position: relative;
       flex: 0 0 26px;
@@ -53,35 +53,20 @@
       border-radius: 50%;
       background: #cccccc;
       box-shadow: 0 0 4px rgba(180, 180, 180, 0.55);
-      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-                  background-color 0.55s ease,
-                  box-shadow 0.55s ease;
+      will-change: transform, box-shadow;
+      transition: background-color 0.55s ease;
     }
 
     .wave-dot-hit:hover .wave-dot {
       background: var(--ink-solid, #000000);
-      transform: scale(1.15);
-      box-shadow: 0 0 7px rgba(var(--ink-rgb, 0, 0, 0), 0.35);
     }
 
     .wave-bar.is-playing .wave-dot {
       background: var(--ink-solid, #000000);
-      animation: dot-breathe 5.4s ease-in-out infinite;
     }
 
     .wave-bar.is-loading .wave-dot {
       animation: dot-loading 2.2s ease-in-out infinite;
-    }
-
-    @keyframes dot-breathe {
-      0%, 100% {
-        transform: scale(0.88);
-        box-shadow: 0 0 4px rgba(var(--ink-rgb, 0, 0, 0), 0.25);
-      }
-      50% {
-        transform: scale(1.14);
-        box-shadow: 0 0 10px rgba(var(--ink-rgb, 0, 0, 0), 0.48);
-      }
     }
 
     @keyframes dot-loading {
@@ -107,7 +92,7 @@
 <body>
   <div class="wave-bar is-loading" id="playerBar" role="region" aria-label="Audio Player">
     <button class="wave-dot-hit" id="toggleBtn" type="button" aria-label="Play or Pause">
-      <span class="wave-dot"></span>
+      <span class="wave-dot" id="playDot"></span>
     </button>
     <div class="wave-stage" id="waveStage">
       <canvas class="wave-canvas" id="waveCanvas"></canvas>
@@ -121,7 +106,7 @@
       // =========================================================================
       // Configuration via URL parameters
       // Example:
-      //   index.html?src=Audio/Document%201.mp3&color=000000&w=1575&h=120
+      //   index.html?src=Audio/Document1.mp3&color=000000&w=1575&h=120
       // =========================================================================
       const params = new URLSearchParams(window.location.search);
       const DEFAULT_AUDIO = 'Audio/Document1.mp3';
@@ -145,6 +130,7 @@
 
       const barEl = document.getElementById('playerBar');
       const toggleBtn = document.getElementById('toggleBtn');
+      const dotEl = document.getElementById('playDot');
       const stageEl = document.getElementById('waveStage');
       const canvas = document.getElementById('waveCanvas');
       const ctx = canvas.getContext('2d', { alpha: false });
@@ -171,7 +157,12 @@
       let bloomProgress = 0;
       let bloomStartTime = 0;
       let isDragging = false;
-      let hoverX = -1;
+
+      // Synchronized organic breath state (5.4s slow meditative cycle, matching play dot)
+      const BREATH_PERIOD_MS = 5400;
+      let breathPhase = 0;       // radians
+      let breathEnvelope = 0;    // 0 at rest -> 1 while playing (smooth inhale/exhale transition)
+      let lastFrameTime = 0;
 
       function smoothArray(arr, passes) {
         let cur = Float32Array.from(arr);
@@ -214,23 +205,19 @@
         const lower = new Float32Array(n);
 
         for (let i = 0; i < n; i++) {
-          // Graceful tapered ends
           const edge = Math.min(1, i / 10, (n - 1 - i) / 10);
           const rn = Math.max(0, (rmsRaw[i] - rmsFloor) / rmsSpan);
           const pn = Math.max(0, (peakRaw[i] - peakFloor) / peakSpan);
 
-          // Sculptural dynamic contrast: delicate thin line in silence, broad fluid swell in tutti
           const combined = rn * 0.48 + pn * 0.52;
           const shape = Math.pow(combined, 0.92);
 
-          // Subtle natural asymmetry between upper & lower contours so it feels organic, never rigid
           const upperVal = (0.045 + 0.955 * shape * (0.94 + 0.06 * Math.pow(pn, 0.8))) * edge;
           const lowerVal = (0.045 + 0.955 * shape * (0.90 + 0.10 * Math.pow(rn, 0.85))) * edge;
           upper[i] = upperVal;
           lower[i] = lowerVal;
         }
 
-        // Smooth just enough for fluid calligraphic curves without losing symphonic phrasing
         waveUpper = smoothArray(upper, 2);
         waveLower = smoothArray(lower, 3);
       }
@@ -297,7 +284,6 @@
           finishWaveformLoad();
         } catch (err) {
           console.warn('[Audio Player] Could not load or decode audio:', encodedUrl, err);
-          // Stay as a calm flat horizon line instead of drawing a fake mismatched wave
           waveUpper = null;
           waveLower = null;
           barEl.classList.remove('is-loading');
@@ -314,13 +300,16 @@
       }
 
       // =========================================================================
-      // High-DPI Single Solid Wave Renderer with Softened Gradient Edges
+      // High-DPI Single Solid Wave Renderer with Seamless GPU Gradient Masking
       // =========================================================================
       let cssW = 0;
       let cssH = 0;
       let dpr = 1;
-      const offBase = document.createElement('canvas');   // Light gray solid wave + softened edges
-      const offPlayed = document.createElement('canvas'); // Deep black solid wave + gradient edges
+
+      const offBase = document.createElement('canvas');       // Light gray solid wave + soft edges
+      const offPlayed = document.createElement('canvas');     // Deep black solid wave + gradient edges (transparent bg)
+      const offPlayedAura = document.createElement('canvas'); // Soft breathing halo for played wave (transparent bg)
+      const offMasked = document.createElement('canvas');     // Seamless GPU gradient-masked played layer
       let cacheDirty = true;
 
       function resizeCanvas() {
@@ -329,17 +318,22 @@
         cssW = Math.max(10, Math.round(rect.width));
         cssH = Math.max(10, Math.round(rect.height));
 
-        canvas.width = Math.round(cssW * dpr);
-        canvas.height = Math.round(cssH * dpr);
-        offBase.width = canvas.width;
-        offBase.height = canvas.height;
-        offPlayed.width = canvas.width;
-        offPlayed.height = canvas.height;
+        const pxW = Math.round(cssW * dpr);
+        const pxH = Math.round(cssH * dpr);
+        canvas.width = pxW;
+        canvas.height = pxH;
+        offBase.width = pxW;
+        offBase.height = pxH;
+        offPlayed.width = pxW;
+        offPlayed.height = pxH;
+        offPlayedAura.width = pxW;
+        offPlayedAura.height = pxH;
+        offMasked.width = pxW;
+        offMasked.height = pxH;
         cacheDirty = true;
         requestRender();
       }
 
-      // Trace the single continuous organic wave silhouette
       function traceWavePath(c, upper, lower, w, midY, maxAmp, scaleY, minHalfThickness, xPad) {
         const n = upper.length;
         const usableW = w - xPad * 2;
@@ -377,60 +371,64 @@
         c.closePath();
       }
 
-      // Render a SINGLE solid opaque wave (zero internal transparency) whose outer
-      // perimeter dissolves smoothly through optical gradient-softened edges into #ffffff.
-      function renderSolidWaveWithSoftEdges(targetCanvas, color, isDeepBlack, bloom) {
+      // Render a SINGLE solid opaque wave (zero internal transparency) whose perimeter
+      // dissolves smoothly through optical gradient-softened edges.
+      function renderSolidWave(targetCanvas, color, isDeepBlack, transparentBg, bloom) {
         const c = targetCanvas.getContext('2d');
         c.save();
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        // Opaque white surface so no transparency ever bleeds through
-        c.fillStyle = '#ffffff';
-        c.fillRect(0, 0, cssW, cssH);
+        if (transparentBg) {
+          c.clearRect(0, 0, cssW, cssH);
+        } else {
+          c.fillStyle = '#ffffff';
+          c.fillRect(0, 0, cssW, cssH);
+        }
 
         const xPad = 10;
         const midY = cssH * 0.5;
-        const maxAmp = cssH * 0.36;
+        const maxAmp = cssH * 0.34; // Leaves breathing room top & bottom when swelling
 
         if (!waveUpper || bloom <= 0.001) {
-          // Quiet soft resting line before decode completes
-          const grad = c.createLinearGradient(0, midY - 3, 0, midY + 3);
-          grad.addColorStop(0, '#ffffff');
-          grad.addColorStop(0.5, baseGray.hex);
-          grad.addColorStop(1, '#ffffff');
-          c.fillStyle = grad;
-          c.fillRect(xPad, midY - 3, cssW - xPad * 2, 6);
+          if (!transparentBg) {
+            const grad = c.createLinearGradient(0, midY - 3, 0, midY + 3);
+            grad.addColorStop(0, '#ffffff');
+            grad.addColorStop(0.5, baseGray.hex);
+            grad.addColorStop(1, '#ffffff');
+            c.fillStyle = grad;
+            c.fillRect(xPad, midY - 3, cssW - xPad * 2, 6);
+          }
           c.restore();
           return;
         }
 
         const rgb = `${color.r}, ${color.g}, ${color.b}`;
 
-        // 1. Outer soft atmospheric gradient edge (photographic non-cartoon falloff)
+        // 1. Soft atmospheric gradient edge (non-cartoon optical falloff)
         c.save();
-        c.filter = isDeepBlack ? 'blur(5.2px)' : 'blur(4.2px)';
+        c.filter = isDeepBlack ? 'blur(5.0px)' : 'blur(4.2px)';
         c.fillStyle = `rgba(${rgb}, ${isDeepBlack ? 0.42 : 0.65})`;
-        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.06 * bloom, 1.4, xPad);
+        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.05 * bloom, 1.4, xPad);
         c.fill();
         c.restore();
 
-        // 2. Tight velvety gradient penumbra around the silhouette
+        // 2. Tight velvety gradient penumbra around silhouette
         c.save();
-        c.filter = isDeepBlack ? 'blur(2.2px)' : 'blur(1.9px)';
+        c.filter = isDeepBlack ? 'blur(2.1px)' : 'blur(1.8px)';
         c.fillStyle = `rgba(${rgb}, ${isDeepBlack ? 0.85 : 0.92})`;
         traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.0 * bloom, 1.0, xPad);
         c.fill();
         c.restore();
 
-        // 3. Pure, solid, 100% opaque inner core (zero transparency) with ultra-soft edge kiss
+        // 3. Pure, solid, 100% opaque inner core with ultra-soft edge kiss
         c.save();
-        c.filter = 'blur(0.75px)';
+        c.filter = 'blur(0.7px)';
         c.fillStyle = color.hex;
         traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.91 * bloom, 0.75, xPad);
         c.fill();
         c.restore();
 
-        // 4. Crisp solid center anchor so the heart of the wave is unmistakably dense & opaque
+        // 4. Crisp solid center anchor (zero internal transparency)
         c.save();
         c.fillStyle = color.hex;
         traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.78 * bloom, 0.55, xPad);
@@ -440,8 +438,32 @@
         c.restore();
       }
 
+      // Subtle expanded outer breath aura for the played deep-black wave (modulated during inhale)
+      function renderBreathAura(targetCanvas, color, bloom) {
+        const c = targetCanvas.getContext('2d');
+        c.save();
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        c.clearRect(0, 0, cssW, cssH);
+
+        if (!waveUpper || bloom <= 0.001) {
+          c.restore();
+          return;
+        }
+
+        const xPad = 10;
+        const midY = cssH * 0.5;
+        const maxAmp = cssH * 0.34;
+        const rgb = `${color.r}, ${color.g}, ${color.b}`;
+
+        c.filter = 'blur(8.5px)';
+        c.fillStyle = `rgba(${rgb}, 0.24)`;
+        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.12 * bloom, 1.8, xPad);
+        c.fill();
+        c.restore();
+      }
+
       // =========================================================================
-      // Main Render Loop
+      // Main Render Loop (synchronized slow breath, zero shimmer, zero pulse line)
       // =========================================================================
       let rafId = null;
 
@@ -455,6 +477,10 @@
         rafId = null;
         let needsNextFrame = false;
 
+        const dt = lastFrameTime > 0 ? Math.min(64, now - lastFrameTime) : 16;
+        lastFrameTime = now;
+
+        // Initial reveal animation after MP3 decode
         if (waveUpper && bloomProgress < 1) {
           const t = Math.min(1, Math.max(0, (now - bloomStartTime) / 850));
           bloomProgress = 1 - Math.pow(1 - t, 3);
@@ -463,71 +489,108 @@
         }
 
         if (cacheDirty && cssW > 0 && cssH > 0) {
-          renderSolidWaveWithSoftEdges(offBase, baseGray, false, bloomProgress);
-          renderSolidWaveWithSoftEdges(offPlayed, ink, true, bloomProgress);
+          renderSolidWave(offBase, baseGray, false, false, bloomProgress);
+          renderSolidWave(offPlayed, ink, true, true, bloomProgress);
+          renderBreathAura(offPlayedAura, ink, bloomProgress);
           cacheDirty = false;
         }
 
-        ctx.save();
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        // Update slow organic breathing state (5.4s cycle, smooth ease in/out on play/pause)
+        const isPlaying = !audio.paused && !audio.ended;
+        const targetEnv = isPlaying ? 1 : 0;
+        const envSpeed = isPlaying ? 0.0022 : 0.0018;
+        breathEnvelope += (targetEnv - breathEnvelope) * Math.min(1, dt * envSpeed);
+        if (Math.abs(targetEnv - breathEnvelope) < 0.002) {
+          breathEnvelope = targetEnv;
+        }
+
+        if (breathEnvelope > 0.001) {
+          breathPhase = (breathPhase + (dt / BREATH_PERIOD_MS) * Math.PI * 2) % (Math.PI * 2);
+          needsNextFrame = true;
+        } else {
+          breathPhase = 0;
+        }
+
+        // Smooth cosine breath wave: 0 (exhale/rest) -> 1 (gentle inhale peak) -> 0
+        const breathCycle = 0.5 - 0.5 * Math.cos(breathPhase);
+        const activeBreath = breathCycle * breathEnvelope;
+
+        // Synchronize the black play circle with the exact same breath cycle
+        if (!barEl.classList.contains('is-loading')) {
+          if (breathEnvelope > 0.001) {
+            const dotScale = 0.90 + activeBreath * 0.24; // subtle 0.90 <-> 1.14
+            const haloBlur = 4 + activeBreath * 7;
+            const haloAlpha = 0.22 + activeBreath * 0.30;
+            dotEl.style.transform = `scale(${dotScale.toFixed(3)})`;
+            dotEl.style.boxShadow = `0 0 ${haloBlur.toFixed(1)}px rgba(${ink.r}, ${ink.g}, ${ink.b}, ${haloAlpha.toFixed(3)})`;
+          } else {
+            dotEl.style.transform = '';
+            dotEl.style.boxShadow = '';
+          }
+        }
 
         const xPad = 10;
         const usableW = cssW - xPad * 2;
+        const midY = cssH * 0.5;
         const duration = audio.duration && isFinite(audio.duration) ? audio.duration : 0;
         const progress = duration > 0 ? Math.min(1, Math.max(0, audio.currentTime / duration)) : 0;
         const playX = xPad + progress * usableW;
 
-        // 1. Draw full solid light-gray wave with softened edges
+        // Subtle living vertical breath of the waveform (±5.5% gentle swell on inhale)
+        const waveBreathScaleY = 1 + (activeBreath - 0.18 * breathEnvelope) * 0.095;
+
+        // Clear pure white archival surface
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cssW, cssH);
+
+        // Apply subtle breathing expansion vertically around the horizontal centerline
+        ctx.translate(0, midY);
+        ctx.scale(1, waveBreathScaleY);
+        ctx.translate(0, -midY);
+
+        // 1. Draw full light-gray solid wave with softened optical edges
         ctx.drawImage(offBase, 0, 0, cssW, cssH);
 
-        // 2. Reveal deep black wave (with its own gradient edges) smoothly up to playback front
-        if (progress > 0.0005) {
-          const feather = 28; // Silky gradient leading edge as the deep black advances
-          const solidEnd = Math.max(0, playX - feather * 0.5);
+        // 2. Composite deep-black wave using a single hardware-smooth gradient mask
+        //    (eliminates all strip/sub-pixel shimmer and any pulsing line!)
+        if (progress > 0.0005 && waveUpper) {
+          const mCtx = offMasked.getContext('2d');
+          mCtx.save();
+          mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          mCtx.globalCompositeOperation = 'source-over';
+          mCtx.clearRect(0, 0, cssW, cssH);
 
-          if (solidEnd > 0) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(0, 0, solidEnd, cssH);
-            ctx.clip();
-            ctx.drawImage(offPlayed, 0, 0, cssW, cssH);
-            ctx.restore();
+          // Draw subtle synchronized breathing aura behind the deep black wave during inhale
+          if (activeBreath > 0.005) {
+            mCtx.globalAlpha = activeBreath * 0.85;
+            mCtx.drawImage(offPlayedAura, 0, 0, cssW, cssH);
+            mCtx.globalAlpha = 1;
           }
 
-          // Smooth multi-step horizontal gradient dissolve at the advancing black front
-          const strips = 14;
-          const stripW = feather / strips;
-          for (let s = 0; s < strips; s++) {
-            const u = (s + 0.5) / strips;
-            // Smoothstep easing for completely seamless gradient edge
-            const alpha = 1 - (u * u * (3 - 2 * u));
-            ctx.save();
-            ctx.globalAlpha = alpha;
-            ctx.beginPath();
-            ctx.rect(solidEnd + s * stripW, 0, stripW + 0.6, cssH);
-            ctx.clip();
-            ctx.drawImage(offPlayed, 0, 0, cssW, cssH);
-            ctx.restore();
-          }
-        }
+          // Draw solid deep-black wave with its soft gradient edges
+          mCtx.drawImage(offPlayed, 0, 0, cssW, cssH);
 
-        // Subtle whisper-faint vertical hover guide when scrubbing (vanishes when mouse leaves)
-        if (hoverX >= xPad && hoverX <= cssW - xPad) {
-          const hGrad = ctx.createLinearGradient(hoverX, 16, hoverX, cssH - 16);
-          hGrad.addColorStop(0, 'rgba(0,0,0,0)');
-          hGrad.addColorStop(0.5, 'rgba(0,0,0,0.11)');
-          hGrad.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.strokeStyle = hGrad;
-          ctx.lineWidth = 0.75;
-          ctx.beginPath();
-          ctx.moveTo(hoverX, 16);
-          ctx.lineTo(hoverX, cssH - 16);
-          ctx.stroke();
+          // Apply ONE continuous silky linear-gradient alpha mask at the advancing playback front
+          const feather = 34;
+          const gradStart = Math.max(0, playX - feather * 0.5);
+          const gradEnd = Math.min(cssW, playX + feather * 0.5);
+          const maskGrad = mCtx.createLinearGradient(gradStart, 0, gradEnd, 0);
+          maskGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+          maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+          mCtx.globalCompositeOperation = 'destination-in';
+          mCtx.fillStyle = maskGrad;
+          mCtx.fillRect(0, 0, cssW, cssH);
+          mCtx.restore();
+
+          ctx.drawImage(offMasked, 0, 0, cssW, cssH);
         }
 
         ctx.restore();
 
-        if (!audio.paused && !audio.ended) {
+        if (isPlaying) {
           needsNextFrame = true;
         }
         if (needsNextFrame) {
@@ -578,12 +641,9 @@
       });
 
       stageEl.addEventListener('pointermove', (e) => {
-        const rect = stageEl.getBoundingClientRect();
-        hoverX = e.clientX - rect.left;
         if (isDragging) {
           seekFromClientX(e.clientX, false);
         }
-        requestRender();
       });
 
       stageEl.addEventListener('pointerup', (e) => {
@@ -591,11 +651,6 @@
           isDragging = false;
           try { stageEl.releasePointerCapture(e.pointerId); } catch (_) {}
         }
-      });
-
-      stageEl.addEventListener('pointerleave', () => {
-        hoverX = -1;
-        requestRender();
       });
 
       window.addEventListener('keydown', (e) => {
@@ -613,6 +668,7 @@
 
       audio.addEventListener('play', () => {
         barEl.classList.add('is-playing');
+        lastFrameTime = performance.now();
         requestRender();
       });
 
