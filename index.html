@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>▪</title>
+  <title>▲</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"
+    rel="stylesheet"
+  />
   <style>
     *, *::before, *::after {
       box-sizing: border-box;
@@ -13,28 +19,38 @@
 
     html, body {
       width: 100%;
-      background: #ffffff;
+      background: var(--page-bg, #ffffff);
       overflow: hidden;
       -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       user-select: none;
       -webkit-user-select: none;
     }
 
-    .wave-bar {
+    .player-root {
       position: relative;
       width: 1575px;
       max-width: 100%;
-      height: 120px;
-      background: #ffffff;
+      background: var(--page-bg, #ffffff);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top bar: ▲ control + single solid waveform */
+    .wave-bar {
+      position: relative;
+      width: 100%;
+      height: 112px;
+      background: var(--page-bg, #ffffff);
       display: flex;
       align-items: center;
       overflow: hidden;
     }
 
-    /* Minimal breathing play/pause dot (synchronized with the waveform breath in JS) */
-    .wave-dot-hit {
+    /* Architectural ▲ toggle — static when paused, rotates 90° to ▶ on play */
+    .tri-hit {
       position: relative;
-      flex: 0 0 26px;
+      flex: 0 0 32px;
       height: 100%;
       display: flex;
       align-items: center;
@@ -47,31 +63,47 @@
       z-index: 2;
     }
 
-    .wave-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #cccccc;
-      box-shadow: 0 0 4px rgba(180, 180, 180, 0.55);
-      will-change: transform, box-shadow;
-      transition: background-color 0.55s ease;
+    .tri-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      transform-origin: 50% 50%;
+      transform: rotate(0deg);
+      transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.45s ease;
     }
 
-    .wave-dot-hit:hover .wave-dot {
-      background: var(--ink-solid, #000000);
+    .tri-svg {
+      display: block;
+      width: 11px;
+      height: 11px;
+      overflow: visible;
     }
 
-    .wave-bar.is-playing .wave-dot {
-      background: var(--ink-solid, #000000);
+    .tri-shape {
+      fill: var(--tri-fill, #000000);
+      stroke: var(--tri-stroke, none);
+      stroke-width: 0.7;
+      transition: fill 0.45s ease;
     }
 
-    .wave-bar.is-loading .wave-dot {
-      animation: dot-loading 2.2s ease-in-out infinite;
+    .tri-hit:hover .tri-wrap {
+      opacity: 0.72;
     }
 
-    @keyframes dot-loading {
-      0%, 100% { transform: scale(0.85); opacity: 0.45; }
-      50%      { transform: scale(1.05); opacity: 0.95; }
+    .player-root.is-playing .tri-wrap {
+      transform: rotate(90deg);
+    }
+
+    .player-root.is-loading .tri-wrap {
+      animation: tri-loading 2.2s ease-in-out infinite;
+    }
+
+    @keyframes tri-loading {
+      0%, 100% { opacity: 0.35; }
+      50%      { opacity: 0.90; }
     }
 
     .wave-stage {
@@ -87,15 +119,96 @@
       width: 100%;
       height: 100%;
     }
+
+    /* Layer B: Unfolding EB Garamond curatorial metadata (bottom-left) */
+    .meta-fold {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transform: translateY(-6px);
+      transition:
+        grid-template-rows 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.56s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    .player-root.is-playing .meta-fold {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .meta-inner {
+      overflow: hidden;
+    }
+
+    .meta-block {
+      padding: 2px 0 8px 4px;
+      font-family: 'EB Garamond', Garamond, 'Times New Roman', serif;
+      font-size: 11.4pt;
+      line-height: 1.34;
+      color: var(--text-color, #000000);
+      text-align: left;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .meta-line {
+      display: block;
+      margin: 0;
+    }
+
+    .meta-line:empty {
+      display: none;
+    }
+
+    .meta-group {
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .meta-title {
+      font-weight: 400;
+    }
+
+    .meta-scale {
+      font-weight: 400;
+    }
+
+    .meta-duration {
+      font-weight: 400;
+      font-variant-numeric: lining-nums tabular-nums;
+      letter-spacing: 0.02em;
+    }
   </style>
 </head>
 <body>
-  <div class="wave-bar is-loading" id="playerBar" role="region" aria-label="Audio Player">
-    <button class="wave-dot-hit" id="toggleBtn" type="button" aria-label="Play or Pause">
-      <span class="wave-dot" id="playDot"></span>
-    </button>
-    <div class="wave-stage" id="waveStage">
-      <canvas class="wave-canvas" id="waveCanvas"></canvas>
+  <div class="player-root is-loading" id="playerRoot" role="region" aria-label="Audio Player">
+    <div class="wave-bar" id="waveBar">
+      <button class="tri-hit" id="toggleBtn" type="button" aria-label="Play or Pause">
+        <span class="tri-wrap" id="triWrap">
+          <!-- Equilateral triangle centered precisely on its centroid for balanced 90° rotation -->
+          <svg class="tri-svg" viewBox="-6 -6 12 12" aria-hidden="true">
+            <polygon class="tri-shape" points="0,-5.2 4.5,2.6 -4.5,2.6" />
+          </svg>
+        </span>
+      </button>
+      <div class="wave-stage" id="waveStage">
+        <canvas class="wave-canvas" id="waveCanvas"></canvas>
+      </div>
+    </div>
+
+    <div class="meta-fold" id="metaFold" aria-hidden="true">
+      <div class="meta-inner">
+        <div class="meta-block" id="metaBlock">
+          <span class="meta-line meta-group" id="metaGroup"></span>
+          <span class="meta-line meta-title" id="metaTitle"></span>
+          <span class="meta-line meta-scale" id="metaScale"></span>
+          <span class="meta-line meta-duration" id="metaDuration"></span>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -104,49 +217,135 @@
       'use strict';
 
       // =========================================================================
-      // Configuration via URL parameters
-      // Example:
-      //   index.html?src=Audio/Document1.mp3&color=000000&w=1575&h=120
+      // Forgiving URL parameter parser:
+      // Combines search + hash so literal '#' signs in musical keys (e.g. C#)
+      // or hex colors (e.g. #C1C48B) work cleanly without requiring %23!
+      //
+      // Template parameters:
+      //   src      : MP3 path or URL (default: Audio/Document1.mp3)
+      //   color    : Active wave & ▲ hex color (default: #000000; supports #FFFFFF, #C1C48B, etc.)
+      //   gray     : Resting background wave hex color (default: #a8a8a8)
+      //   bg       : Page/bar background hex color (default: #ffffff)
+      //   w        : Player width in px (default: 1575)
+      //   h        : Wave bar height in px (default: 112)
+      //   group    : A — Group name (bold)
+      //   title    : B — Song title
+      //   scale    : C — Musical scale used in the composition
+      //   duration : D — Duration (optional; auto-reads from MP3 if omitted)
       // =========================================================================
-      const params = new URLSearchParams(window.location.search);
-      const DEFAULT_AUDIO = 'Audio/Document1.mp3';
-      const audioSrc = params.get('src') || DEFAULT_AUDIO;
-      const customWidth = parseInt(params.get('w') || '1575', 10);
-      const customHeight = parseInt(params.get('h') || '120', 10);
-      const hexColorRaw = (params.get('color') || '000000').replace(/^#/, '');
+      function parseForgivingParams() {
+        const out = {};
+        const combined = (window.location.search + window.location.hash).replace(/^\?/, '');
+        if (!combined) return out;
 
-      function parseHexRGB(hex) {
-        const clean = /^[0-9a-fA-F]{6}$/.test(hex) ? hex : '000000';
-        return {
-          r: parseInt(clean.slice(0, 2), 16),
-          g: parseInt(clean.slice(2, 4), 16),
-          b: parseInt(clean.slice(4, 6), 16),
-          hex: '#' + clean
-        };
+        const parts = combined.split('&');
+        for (let i = 0; i < parts.length; i++) {
+          const part = parts[i];
+          if (!part) continue;
+          const eq = part.indexOf('=');
+          if (eq === -1) continue;
+          const rawKey = part.slice(0, eq).trim().toLowerCase();
+          const rawVal = part.slice(eq + 1);
+          let val = rawVal;
+          try {
+            val = decodeURIComponent(rawVal.replace(/\+/g, ' '));
+          } catch (_) {
+            val = rawVal.replace(/\+/g, ' ');
+          }
+          if (rawKey) out[rawKey] = val.trim();
+        }
+        return out;
       }
 
-      const ink = parseHexRGB(hexColorRaw);
-      const baseGray = { r: 210, g: 210, b: 210, hex: '#d2d2d2' };
+      function parseHexRGB(input, fallbackHex) {
+        let clean = (input || '').trim().replace(/^#/, '');
+        if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+          clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+        }
+        if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
+          clean = fallbackHex.replace(/^#/, '');
+        }
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        return { r, g, b, hex: '#' + clean.toLowerCase(), lum };
+      }
 
-      const barEl = document.getElementById('playerBar');
+      function formatTime(sec) {
+        if (!isFinite(sec) || sec <= 0) return '';
+        const total = Math.round(sec);
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        const mm = String(m).padStart(2, '0');
+        const ss = String(s).padStart(2, '0');
+        return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+      }
+
+      const params = parseForgivingParams();
+      const DEFAULT_AUDIO = 'Audio/Document1.mp3';
+      const audioSrc = params.src || DEFAULT_AUDIO;
+      const customWidth = parseInt(params.w || '1575', 10);
+      const customHeight = parseInt(params.h || '112', 10);
+
+      const ink = parseHexRGB(params.color, '000000');
+      const baseGray = parseHexRGB(params.gray, 'a8a8a8');
+      const pageBg = parseHexRGB(params.bg, 'ffffff');
+
+      const rootEl = document.getElementById('playerRoot');
+      const waveBarEl = document.getElementById('waveBar');
       const toggleBtn = document.getElementById('toggleBtn');
-      const dotEl = document.getElementById('playDot');
       const stageEl = document.getElementById('waveStage');
       const canvas = document.getElementById('waveCanvas');
       const ctx = canvas.getContext('2d', { alpha: false });
 
-      if (customWidth > 0) barEl.style.width = customWidth + 'px';
-      if (customHeight > 0) barEl.style.height = customHeight + 'px';
-      barEl.style.setProperty('--ink-solid', ink.hex);
-      barEl.style.setProperty('--ink-rgb', `${ink.r}, ${ink.g}, ${ink.b}`);
+      const metaFoldEl = document.getElementById('metaFold');
+      const metaGroupEl = document.getElementById('metaGroup');
+      const metaTitleEl = document.getElementById('metaTitle');
+      const metaScaleEl = document.getElementById('metaScale');
+      const metaDurationEl = document.getElementById('metaDuration');
+
+      if (customWidth > 0) rootEl.style.width = customWidth + 'px';
+      if (customHeight > 0) waveBarEl.style.height = customHeight + 'px';
+
+      document.documentElement.style.setProperty('--page-bg', pageBg.hex);
+      document.documentElement.style.setProperty('--text-color', pageBg.lum < 0.35 ? '#ffffff' : '#000000');
+      // If active color is nearly identical to page background (e.g. #FFFFFF on #FFFFFF),
+      // give ▲ a delicate #a8a8a8 hairline contour so it stays legible and clickable.
+      const lowContrastTri = Math.abs(ink.lum - pageBg.lum) < 0.08;
+      document.documentElement.style.setProperty('--tri-fill', ink.hex);
+      document.documentElement.style.setProperty('--tri-stroke', lowContrastTri ? baseGray.hex : 'none');
+
+      // Populate Layer B curatorial metadata (A, B, C, D)
+      const explicitDuration = params.duration || '';
+      metaGroupEl.textContent = params.group || '';
+      metaTitleEl.textContent = params.title || '';
+      metaScaleEl.textContent = params.scale || '';
+      metaDurationEl.textContent = explicitDuration;
+
+      function hasAnyMetadata() {
+        return Boolean(
+          metaGroupEl.textContent ||
+          metaTitleEl.textContent ||
+          metaScaleEl.textContent ||
+          metaDurationEl.textContent
+        );
+      }
 
       // =========================================================================
-      // Streaming-first HTML5 Audio (instant start even on 45-minute symphonies)
+      // Streaming-first HTML5 Audio
       // =========================================================================
       const audio = new Audio();
       audio.crossOrigin = 'anonymous';
       audio.preload = 'metadata';
       audio.src = encodeURI(decodeURI(audioSrc));
+
+      audio.addEventListener('loadedmetadata', () => {
+        if (!explicitDuration && isFinite(audio.duration) && audio.duration > 0) {
+          metaDurationEl.textContent = formatTime(audio.duration);
+        }
+      });
 
       // =========================================================================
       // Single Continuous Symphonic Wave Data Model
@@ -158,10 +357,10 @@
       let bloomStartTime = 0;
       let isDragging = false;
 
-      // Synchronized organic breath state (5.4s slow meditative cycle, matching play dot)
+      // Subtle slow organic breath while playing (5.4s cycle)
       const BREATH_PERIOD_MS = 5400;
-      let breathPhase = 0;       // radians
-      let breathEnvelope = 0;    // 0 at rest -> 1 while playing (smooth inhale/exhale transition)
+      let breathPhase = 0;
+      let breathEnvelope = 0;
       let lastFrameTime = 0;
 
       function smoothArray(arr, passes) {
@@ -181,7 +380,6 @@
         return cur;
       }
 
-      // Build a single sculptural, fluid symphonic envelope
       function buildSingleWave(rmsRaw, peakRaw) {
         const n = rmsRaw.length;
         let maxRms = 1e-6, minRms = Infinity;
@@ -279,6 +477,9 @@
           const AC = window.AudioContext || window.webkitAudioContext;
           const decodeCtx = new AC();
           const audioBuf = await decodeCtx.decodeAudioData(arrayBuf);
+          if (!explicitDuration && isFinite(audioBuf.duration) && audioBuf.duration > 0) {
+            metaDurationEl.textContent = formatTime(audioBuf.duration);
+          }
           extractFromAudioBuffer(audioBuf);
           if (decodeCtx.close) decodeCtx.close().catch(() => {});
           finishWaveformLoad();
@@ -286,14 +487,14 @@
           console.warn('[Audio Player] Could not load or decode audio:', encodedUrl, err);
           waveUpper = null;
           waveLower = null;
-          barEl.classList.remove('is-loading');
+          rootEl.classList.remove('is-loading');
           cacheDirty = true;
           requestRender();
         }
       }
 
       function finishWaveformLoad() {
-        barEl.classList.remove('is-loading');
+        rootEl.classList.remove('is-loading');
         bloomStartTime = performance.now();
         bloomProgress = 0;
         requestRender();
@@ -306,10 +507,10 @@
       let cssH = 0;
       let dpr = 1;
 
-      const offBase = document.createElement('canvas');       // Light gray solid wave + soft edges
-      const offPlayed = document.createElement('canvas');     // Deep black solid wave + gradient edges (transparent bg)
-      const offPlayedAura = document.createElement('canvas'); // Soft breathing halo for played wave (transparent bg)
-      const offMasked = document.createElement('canvas');     // Seamless GPU gradient-masked played layer
+      const offBase = document.createElement('canvas');       // #a8a8a8 solid wave + soft edges
+      const offPlayed = document.createElement('canvas');     // Active color solid wave + gradient edges
+      const offPlayedAura = document.createElement('canvas'); // Soft breathing halo for active wave
+      const offMasked = document.createElement('canvas');     // Seamless GPU gradient-masked active layer
       let cacheDirty = true;
 
       function resizeCanvas() {
@@ -371,9 +572,7 @@
         c.closePath();
       }
 
-      // Render a SINGLE solid opaque wave (zero internal transparency) whose perimeter
-      // dissolves smoothly through optical gradient-softened edges.
-      function renderSolidWave(targetCanvas, color, isDeepBlack, transparentBg, bloom) {
+      function renderSolidWave(targetCanvas, color, isActiveLayer, transparentBg, bloom) {
         const c = targetCanvas.getContext('2d');
         c.save();
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -381,20 +580,20 @@
         if (transparentBg) {
           c.clearRect(0, 0, cssW, cssH);
         } else {
-          c.fillStyle = '#ffffff';
+          c.fillStyle = pageBg.hex;
           c.fillRect(0, 0, cssW, cssH);
         }
 
-        const xPad = 10;
+        const xPad = 8;
         const midY = cssH * 0.5;
-        const maxAmp = cssH * 0.34; // Leaves breathing room top & bottom when swelling
+        const maxAmp = cssH * 0.35;
 
         if (!waveUpper || bloom <= 0.001) {
           if (!transparentBg) {
             const grad = c.createLinearGradient(0, midY - 3, 0, midY + 3);
-            grad.addColorStop(0, '#ffffff');
+            grad.addColorStop(0, pageBg.hex);
             grad.addColorStop(0.5, baseGray.hex);
-            grad.addColorStop(1, '#ffffff');
+            grad.addColorStop(1, pageBg.hex);
             c.fillStyle = grad;
             c.fillRect(xPad, midY - 3, cssW - xPad * 2, 6);
           }
@@ -406,21 +605,21 @@
 
         // 1. Soft atmospheric gradient edge (non-cartoon optical falloff)
         c.save();
-        c.filter = isDeepBlack ? 'blur(5.0px)' : 'blur(4.2px)';
-        c.fillStyle = `rgba(${rgb}, ${isDeepBlack ? 0.42 : 0.65})`;
+        c.filter = isActiveLayer ? 'blur(5.0px)' : 'blur(4.2px)';
+        c.fillStyle = `rgba(${rgb}, ${isActiveLayer ? 0.44 : 0.62})`;
         traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.05 * bloom, 1.4, xPad);
         c.fill();
         c.restore();
 
         // 2. Tight velvety gradient penumbra around silhouette
         c.save();
-        c.filter = isDeepBlack ? 'blur(2.1px)' : 'blur(1.8px)';
-        c.fillStyle = `rgba(${rgb}, ${isDeepBlack ? 0.85 : 0.92})`;
+        c.filter = isActiveLayer ? 'blur(2.1px)' : 'blur(1.8px)';
+        c.fillStyle = `rgba(${rgb}, ${isActiveLayer ? 0.86 : 0.92})`;
         traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.0 * bloom, 1.0, xPad);
         c.fill();
         c.restore();
 
-        // 3. Pure, solid, 100% opaque inner core with ultra-soft edge kiss
+        // 3. Solid, 100% opaque inner core with ultra-soft edge kiss
         c.save();
         c.filter = 'blur(0.7px)';
         c.fillStyle = color.hex;
@@ -438,7 +637,6 @@
         c.restore();
       }
 
-      // Subtle expanded outer breath aura for the played deep-black wave (modulated during inhale)
       function renderBreathAura(targetCanvas, color, bloom) {
         const c = targetCanvas.getContext('2d');
         c.save();
@@ -450,9 +648,9 @@
           return;
         }
 
-        const xPad = 10;
+        const xPad = 8;
         const midY = cssH * 0.5;
-        const maxAmp = cssH * 0.34;
+        const maxAmp = cssH * 0.35;
         const rgb = `${color.r}, ${color.g}, ${color.b}`;
 
         c.filter = 'blur(8.5px)';
@@ -463,7 +661,7 @@
       }
 
       // =========================================================================
-      // Main Render Loop (synchronized slow breath, zero shimmer, zero pulse line)
+      // Main Render Loop (synchronized slow breath, seamless GPU gradient front)
       // =========================================================================
       let rafId = null;
 
@@ -480,7 +678,6 @@
         const dt = lastFrameTime > 0 ? Math.min(64, now - lastFrameTime) : 16;
         lastFrameTime = now;
 
-        // Initial reveal animation after MP3 decode
         if (waveUpper && bloomProgress < 1) {
           const t = Math.min(1, Math.max(0, (now - bloomStartTime) / 850));
           bloomProgress = 1 - Math.pow(1 - t, 3);
@@ -495,7 +692,6 @@
           cacheDirty = false;
         }
 
-        // Update slow organic breathing state (5.4s cycle, smooth ease in/out on play/pause)
         const isPlaying = !audio.paused && !audio.ended;
         const targetEnv = isPlaying ? 1 : 0;
         const envSpeed = isPlaying ? 0.0022 : 0.0018;
@@ -511,50 +707,31 @@
           breathPhase = 0;
         }
 
-        // Smooth cosine breath wave: 0 (exhale/rest) -> 1 (gentle inhale peak) -> 0
         const breathCycle = 0.5 - 0.5 * Math.cos(breathPhase);
         const activeBreath = breathCycle * breathEnvelope;
 
-        // Synchronize the black play circle with the exact same breath cycle
-        if (!barEl.classList.contains('is-loading')) {
-          if (breathEnvelope > 0.001) {
-            const dotScale = 0.90 + activeBreath * 0.24; // subtle 0.90 <-> 1.14
-            const haloBlur = 4 + activeBreath * 7;
-            const haloAlpha = 0.22 + activeBreath * 0.30;
-            dotEl.style.transform = `scale(${dotScale.toFixed(3)})`;
-            dotEl.style.boxShadow = `0 0 ${haloBlur.toFixed(1)}px rgba(${ink.r}, ${ink.g}, ${ink.b}, ${haloAlpha.toFixed(3)})`;
-          } else {
-            dotEl.style.transform = '';
-            dotEl.style.boxShadow = '';
-          }
-        }
-
-        const xPad = 10;
+        const xPad = 8;
         const usableW = cssW - xPad * 2;
         const midY = cssH * 0.5;
         const duration = audio.duration && isFinite(audio.duration) ? audio.duration : 0;
         const progress = duration > 0 ? Math.min(1, Math.max(0, audio.currentTime / duration)) : 0;
         const playX = xPad + progress * usableW;
 
-        // Subtle living vertical breath of the waveform (±5.5% gentle swell on inhale)
         const waveBreathScaleY = 1 + (activeBreath - 0.18 * breathEnvelope) * 0.095;
 
-        // Clear pure white archival surface
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = pageBg.hex;
         ctx.fillRect(0, 0, cssW, cssH);
 
-        // Apply subtle breathing expansion vertically around the horizontal centerline
         ctx.translate(0, midY);
         ctx.scale(1, waveBreathScaleY);
         ctx.translate(0, -midY);
 
-        // 1. Draw full light-gray solid wave with softened optical edges
+        // 1. Solid #a8a8a8 background wave with softened edges
         ctx.drawImage(offBase, 0, 0, cssW, cssH);
 
-        // 2. Composite deep-black wave using a single hardware-smooth gradient mask
-        //    (eliminates all strip/sub-pixel shimmer and any pulsing line!)
+        // 2. Seamless GPU gradient-masked active color wave
         if (progress > 0.0005 && waveUpper) {
           const mCtx = offMasked.getContext('2d');
           mCtx.save();
@@ -562,17 +739,14 @@
           mCtx.globalCompositeOperation = 'source-over';
           mCtx.clearRect(0, 0, cssW, cssH);
 
-          // Draw subtle synchronized breathing aura behind the deep black wave during inhale
           if (activeBreath > 0.005) {
             mCtx.globalAlpha = activeBreath * 0.85;
             mCtx.drawImage(offPlayedAura, 0, 0, cssW, cssH);
             mCtx.globalAlpha = 1;
           }
 
-          // Draw solid deep-black wave with its soft gradient edges
           mCtx.drawImage(offPlayed, 0, 0, cssW, cssH);
 
-          // Apply ONE continuous silky linear-gradient alpha mask at the advancing playback front
           const feather = 34;
           const gradStart = Math.max(0, playX - feather * 0.5);
           const gradEnd = Math.min(cssW, playX + feather * 0.5);
@@ -599,8 +773,13 @@
       }
 
       // =========================================================================
-      // Interaction: Click/Drag Wave to Seek & Play, Dot or Space to Pause
+      // Interaction: ▲ or Space toggles play/pause & unfolds Layer B metadata
       // =========================================================================
+      function setPlayingUI(playing) {
+        rootEl.classList.toggle('is-playing', playing);
+        metaFoldEl.setAttribute('aria-hidden', String(!(playing && hasAnyMetadata())));
+      }
+
       function togglePlay() {
         if (audio.paused) {
           audio.play().catch(() => {});
@@ -611,7 +790,7 @@
 
       function seekFromClientX(clientX, autoPlay) {
         const rect = stageEl.getBoundingClientRect();
-        const xPad = 10;
+        const xPad = 8;
         const usableW = Math.max(1, rect.width - xPad * 2);
         const rel = Math.min(1, Math.max(0, (clientX - rect.left - xPad) / usableW));
 
@@ -667,18 +846,18 @@
       });
 
       audio.addEventListener('play', () => {
-        barEl.classList.add('is-playing');
+        setPlayingUI(true);
         lastFrameTime = performance.now();
         requestRender();
       });
 
       audio.addEventListener('pause', () => {
-        barEl.classList.remove('is-playing');
+        setPlayingUI(false);
         requestRender();
       });
 
       audio.addEventListener('ended', () => {
-        barEl.classList.remove('is-playing');
+        setPlayingUI(false);
         requestRender();
       });
 
