@@ -36,21 +36,21 @@
       flex-direction: column;
     }
 
-    /* Top bar: ▲ control + single solid waveform */
+    /* Top bar: larger architectural ▲ + single sculptural wave + subtle gallery reflection */
     .wave-bar {
       position: relative;
       width: 100%;
-      height: 112px;
+      height: 122px;
       background: var(--page-bg, #ffffff);
       display: flex;
       align-items: center;
       overflow: hidden;
     }
 
-    /* Architectural ▲ toggle — static when paused, rotates 90° to ▶ on play */
+    /* Architectural ▲ toggle — static when paused, rotates smoothly 90° to ▶ on play */
     .tri-hit {
       position: relative;
-      flex: 0 0 32px;
+      flex: 0 0 38px;
       height: 100%;
       display: flex;
       align-items: center;
@@ -67,8 +67,8 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 14px;
-      height: 14px;
+      width: 20px;
+      height: 20px;
       transform-origin: 50% 50%;
       transform: rotate(0deg);
       transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1),
@@ -77,8 +77,8 @@
 
     .tri-svg {
       display: block;
-      width: 11px;
-      height: 11px;
+      width: 16px;
+      height: 16px;
       overflow: visible;
     }
 
@@ -120,12 +120,12 @@
       height: 100%;
     }
 
-    /* Layer B: Unfolding EB Garamond curatorial metadata (bottom-left) */
+    /* Layer B: Refined, slightly smaller EB Garamond curatorial label (bottom-left) */
     .meta-fold {
       display: grid;
       grid-template-rows: 0fr;
       opacity: 0;
-      transform: translateY(-6px);
+      transform: translateY(-5px);
       transition:
         grid-template-rows 0.68s cubic-bezier(0.22, 1, 0.36, 1),
         opacity 0.56s cubic-bezier(0.22, 1, 0.36, 1),
@@ -145,10 +145,10 @@
     }
 
     .meta-block {
-      padding: 2px 0 8px 4px;
+      padding: 0 0 8px 4px;
       font-family: 'EB Garamond', Garamond, 'Times New Roman', serif;
-      font-size: 11.4pt;
-      line-height: 1.34;
+      font-size: 9.6pt;
+      line-height: 1.32;
       color: var(--text-color, #000000);
       text-align: left;
       user-select: text;
@@ -166,7 +166,7 @@
 
     .meta-group {
       font-weight: 700;
-      letter-spacing: 0.01em;
+      letter-spacing: 0.015em;
     }
 
     .meta-title {
@@ -182,6 +182,11 @@
       font-variant-numeric: lining-nums tabular-nums;
       letter-spacing: 0.02em;
     }
+
+    .meta-sep {
+      opacity: 0.42;
+      margin: 0 3px;
+    }
   </style>
 </head>
 <body>
@@ -189,9 +194,9 @@
     <div class="wave-bar" id="waveBar">
       <button class="tri-hit" id="toggleBtn" type="button" aria-label="Play or Pause">
         <span class="tri-wrap" id="triWrap">
-          <!-- Equilateral triangle centered precisely on its centroid for balanced 90° rotation -->
-          <svg class="tri-svg" viewBox="-6 -6 12 12" aria-hidden="true">
-            <polygon class="tri-shape" points="0,-5.2 4.5,2.6 -4.5,2.6" />
+          <!-- Equilateral triangle centered on its geometric centroid for crisp 90° pivot -->
+          <svg class="tri-svg" viewBox="-7 -7 14 14" aria-hidden="true">
+            <polygon class="tri-shape" points="0,-6.0 5.2,3.0 -5.2,3.0" />
           </svg>
         </span>
       </button>
@@ -219,19 +224,7 @@
       // =========================================================================
       // Forgiving URL parameter parser:
       // Combines search + hash so literal '#' signs in musical keys (e.g. C#)
-      // or hex colors (e.g. #C1C48B) work cleanly without requiring %23!
-      //
-      // Template parameters:
-      //   src      : MP3 path or URL (default: Audio/Document1.mp3)
-      //   color    : Active wave & ▲ hex color (default: #000000; supports #FFFFFF, #C1C48B, etc.)
-      //   gray     : Resting background wave hex color (default: #a8a8a8)
-      //   bg       : Page/bar background hex color (default: #ffffff)
-      //   w        : Player width in px (default: 1575)
-      //   h        : Wave bar height in px (default: 112)
-      //   group    : A — Group name (bold)
-      //   title    : B — Song title
-      //   scale    : C — Musical scale used in the composition
-      //   duration : D — Duration (optional; auto-reads from MP3 if omitted)
+      // or hex colors (e.g. #C1C48B) work cleanly without requiring %23.
       // =========================================================================
       function parseForgivingParams() {
         const out = {};
@@ -272,9 +265,16 @@
         return { r, g, b, hex: '#' + clean.toLowerCase(), lum };
       }
 
+      function mixRGB(c, targetR, targetG, targetB, amount) {
+        const r = Math.round(c.r + (targetR - c.r) * amount);
+        const g = Math.round(c.g + (targetG - c.g) * amount);
+        const b = Math.round(c.b + (targetB - c.b) * amount);
+        return `rgb(${r}, ${g}, ${b})`;
+      }
+
       function formatTime(sec) {
-        if (!isFinite(sec) || sec <= 0) return '';
-        const total = Math.round(sec);
+        if (!isFinite(sec) || sec < 0) return '00:00';
+        const total = Math.floor(sec);
         const h = Math.floor(total / 3600);
         const m = Math.floor((total % 3600) / 60);
         const s = total % 60;
@@ -287,7 +287,7 @@
       const DEFAULT_AUDIO = 'Audio/Document1.mp3';
       const audioSrc = params.src || DEFAULT_AUDIO;
       const customWidth = parseInt(params.w || '1575', 10);
-      const customHeight = parseInt(params.h || '112', 10);
+      const customHeight = parseInt(params.h || '122', 10);
 
       const ink = parseHexRGB(params.color, '000000');
       const baseGray = parseHexRGB(params.gray, 'a8a8a8');
@@ -311,18 +311,44 @@
 
       document.documentElement.style.setProperty('--page-bg', pageBg.hex);
       document.documentElement.style.setProperty('--text-color', pageBg.lum < 0.35 ? '#ffffff' : '#000000');
-      // If active color is nearly identical to page background (e.g. #FFFFFF on #FFFFFF),
-      // give ▲ a delicate #a8a8a8 hairline contour so it stays legible and clickable.
+
       const lowContrastTri = Math.abs(ink.lum - pageBg.lum) < 0.08;
       document.documentElement.style.setProperty('--tri-fill', ink.hex);
       document.documentElement.style.setProperty('--tri-stroke', lowContrastTri ? baseGray.hex : 'none');
 
       // Populate Layer B curatorial metadata (A, B, C, D)
-      const explicitDuration = params.duration || '';
+      let totalDurationLabel = params.duration || '';
+      let lastRenderedTimeKey = '';
       metaGroupEl.textContent = params.group || '';
       metaTitleEl.textContent = params.title || '';
       metaScaleEl.textContent = params.scale || '';
-      metaDurationEl.textContent = explicitDuration;
+
+      function updateDurationDisplay(showLive) {
+        const total = totalDurationLabel ||
+          (isFinite(audio.duration) && audio.duration > 0 ? formatTime(audio.duration) : '');
+        if (!total) {
+          if (lastRenderedTimeKey !== '') {
+            metaDurationEl.textContent = '';
+            lastRenderedTimeKey = '';
+          }
+          return;
+        }
+        if (showLive && isFinite(audio.currentTime)) {
+          const elapsed = formatTime(audio.currentTime);
+          const key = `${elapsed}/${total}`;
+          if (key !== lastRenderedTimeKey) {
+            metaDurationEl.innerHTML = `${elapsed}<span class="meta-sep">/</span>${total}`;
+            lastRenderedTimeKey = key;
+          }
+        } else {
+          if (total !== lastRenderedTimeKey) {
+            metaDurationEl.textContent = total;
+            lastRenderedTimeKey = total;
+          }
+        }
+      }
+
+      updateDurationDisplay(false);
 
       function hasAnyMetadata() {
         return Boolean(
@@ -334,17 +360,43 @@
       }
 
       // =========================================================================
-      // Streaming-first HTML5 Audio
+      // Streaming HTML5 Audio + Web Audio Symphonic Resonance Analyser
       // =========================================================================
       const audio = new Audio();
       audio.crossOrigin = 'anonymous';
       audio.preload = 'metadata';
       audio.src = encodeURI(decodeURI(audioSrc));
 
-      audio.addEventListener('loadedmetadata', () => {
-        if (!explicitDuration && isFinite(audio.duration) && audio.duration > 0) {
-          metaDurationEl.textContent = formatTime(audio.duration);
+      let audioCtx = null;
+      let analyser = null;
+      let sourceNode = null;
+      let freqData = null;
+
+      function ensureAcousticAnalyser() {
+        if (audioCtx) {
+          if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+          return;
         }
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AC();
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.88;
+          sourceNode = audioCtx.createMediaElementSource(audio);
+          sourceNode.connect(analyser);
+          analyser.connect(audioCtx.destination);
+          freqData = new Uint8Array(analyser.frequencyBinCount);
+        } catch (_) {
+          analyser = null;
+        }
+      }
+
+      audio.addEventListener('loadedmetadata', () => {
+        if (!params.duration && isFinite(audio.duration) && audio.duration > 0) {
+          totalDurationLabel = formatTime(audio.duration);
+        }
+        updateDurationDisplay(!audio.paused && !audio.ended);
       });
 
       // =========================================================================
@@ -357,10 +409,11 @@
       let bloomStartTime = 0;
       let isDragging = false;
 
-      // Subtle slow organic breath while playing (5.4s cycle)
+      // Slow organic breath (5.4s) blended with live symphonic resonance
       const BREATH_PERIOD_MS = 5400;
       let breathPhase = 0;
       let breathEnvelope = 0;
+      let acousticEnergy = 0; // Smoothed real-time orchestral pressure (0..1)
       let lastFrameTime = 0;
 
       function smoothArray(arr, passes) {
@@ -456,7 +509,6 @@
         const encodedUrl = encodeURI(decodeURI(audioSrc));
         const peaksUrl = encodedUrl.replace(/\.[^/.]+$/, '.peaks.json');
 
-        // 1. Optional precomputed peaks sidecar (instant 0ms load for long symphonies)
         try {
           const sidecar = await fetch(peaksUrl);
           if (sidecar.ok) {
@@ -469,7 +521,6 @@
           }
         } catch (_) {}
 
-        // 2. Direct background MP3 decode
         try {
           const resp = await fetch(encodedUrl);
           if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -477,8 +528,9 @@
           const AC = window.AudioContext || window.webkitAudioContext;
           const decodeCtx = new AC();
           const audioBuf = await decodeCtx.decodeAudioData(arrayBuf);
-          if (!explicitDuration && isFinite(audioBuf.duration) && audioBuf.duration > 0) {
-            metaDurationEl.textContent = formatTime(audioBuf.duration);
+          if (!params.duration && isFinite(audioBuf.duration) && audioBuf.duration > 0) {
+            totalDurationLabel = formatTime(audioBuf.duration);
+            updateDurationDisplay(!audio.paused && !audio.ended);
           }
           extractFromAudioBuffer(audioBuf);
           if (decodeCtx.close) decodeCtx.close().catch(() => {});
@@ -501,16 +553,20 @@
       }
 
       // =========================================================================
-      // High-DPI Single Solid Wave Renderer with Seamless GPU Gradient Masking
+      // High-DPI Sculptural Wave Renderer (Pure Color Gradations, Zero Gray Fringe)
       // =========================================================================
       let cssW = 0;
       let cssH = 0;
       let dpr = 1;
 
-      const offBase = document.createElement('canvas');       // #a8a8a8 solid wave + soft edges
-      const offPlayed = document.createElement('canvas');     // Active color solid wave + gradient edges
-      const offPlayedAura = document.createElement('canvas'); // Soft breathing halo for active wave
-      const offMasked = document.createElement('canvas');     // Seamless GPU gradient-masked active layer
+      // Both offBase and offPlayed render on an OPAQUE pageBg (#ffffff) surface!
+      // When composited with a smooth GPU alpha mask, the active color wave 100%
+      // replaces the #a8a8a8 gray wave AND its edges—eliminating any gray outline
+      // around bright or pastel colors while preserving pure selected-color gradations.
+      const offBase = document.createElement('canvas');
+      const offPlayed = document.createElement('canvas');
+      const offPlayedBreath = document.createElement('canvas'); // Deeper optical halo state for inhale/resonance
+      const offMasked = document.createElement('canvas');
       let cacheDirty = true;
 
       function resizeCanvas() {
@@ -527,8 +583,8 @@
         offBase.height = pxH;
         offPlayed.width = pxW;
         offPlayed.height = pxH;
-        offPlayedAura.width = pxW;
-        offPlayedAura.height = pxH;
+        offPlayedBreath.width = pxW;
+        offPlayedBreath.height = pxH;
         offMasked.width = pxW;
         offMasked.height = pxH;
         cacheDirty = true;
@@ -572,96 +628,146 @@
         c.closePath();
       }
 
-      function renderSolidWave(targetCanvas, color, isActiveLayer, transparentBg, bloom) {
-        const c = targetCanvas.getContext('2d');
-        c.save();
-        c.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-        if (transparentBg) {
-          c.clearRect(0, 0, cssW, cssH);
-        } else {
-          c.fillStyle = pageBg.hex;
-          c.fillRect(0, 0, cssW, cssH);
+      // Build an opaque top-lit sculptural gradient fill (subtle 3D gallery lighting)
+      function makeSculpturalFill(c, color, midY, maxAmp) {
+        const grad = c.createLinearGradient(0, midY - maxAmp, 0, midY + maxAmp);
+        // Pure white on white needs no shading
+        if (color.lum > 0.96) {
+          grad.addColorStop(0, color.hex);
+          grad.addColorStop(1, color.hex);
+          return grad;
         }
-
-        const xPad = 8;
-        const midY = cssH * 0.5;
-        const maxAmp = cssH * 0.35;
-
-        if (!waveUpper || bloom <= 0.001) {
-          if (!transparentBg) {
-            const grad = c.createLinearGradient(0, midY - 3, 0, midY + 3);
-            grad.addColorStop(0, pageBg.hex);
-            grad.addColorStop(0.5, baseGray.hex);
-            grad.addColorStop(1, pageBg.hex);
-            c.fillStyle = grad;
-            c.fillRect(xPad, midY - 3, cssW - xPad * 2, 6);
-          }
-          c.restore();
-          return;
+        if (color.lum < 0.08) {
+          // Sculpted matte obsidian: faint top sheen catching gallery ceiling light, deep #000 core & shadow
+          grad.addColorStop(0.0, mixRGB(color, 255, 255, 255, 0.14));
+          grad.addColorStop(0.32, color.hex);
+          grad.addColorStop(1.0, color.hex);
+          return grad;
         }
-
-        const rgb = `${color.r}, ${color.g}, ${color.b}`;
-
-        // 1. Soft atmospheric gradient edge (non-cartoon optical falloff)
-        c.save();
-        c.filter = isActiveLayer ? 'blur(5.0px)' : 'blur(4.2px)';
-        c.fillStyle = `rgba(${rgb}, ${isActiveLayer ? 0.44 : 0.62})`;
-        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.05 * bloom, 1.4, xPad);
-        c.fill();
-        c.restore();
-
-        // 2. Tight velvety gradient penumbra around silhouette
-        c.save();
-        c.filter = isActiveLayer ? 'blur(2.1px)' : 'blur(1.8px)';
-        c.fillStyle = `rgba(${rgb}, ${isActiveLayer ? 0.86 : 0.92})`;
-        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.0 * bloom, 1.0, xPad);
-        c.fill();
-        c.restore();
-
-        // 3. Solid, 100% opaque inner core with ultra-soft edge kiss
-        c.save();
-        c.filter = 'blur(0.7px)';
-        c.fillStyle = color.hex;
-        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.91 * bloom, 0.75, xPad);
-        c.fill();
-        c.restore();
-
-        // 4. Crisp solid center anchor (zero internal transparency)
-        c.save();
-        c.fillStyle = color.hex;
-        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.78 * bloom, 0.55, xPad);
-        c.fill();
-        c.restore();
-
-        c.restore();
+        // Colored & #a8a8a8 waves: delicate top highlight, true pigment heart, subtle lower relief
+        grad.addColorStop(0.0, mixRGB(color, 255, 255, 255, 0.16));
+        grad.addColorStop(0.45, color.hex);
+        grad.addColorStop(1.0, mixRGB(color, 0, 0, 0, 0.11));
+        return grad;
       }
 
-      function renderBreathAura(targetCanvas, color, bloom) {
+      // Render a complete, self-contained wave on opaque pageBg (#ffffff) with:
+      //  - Subtle architectural gallery floor reflection beneath the wave
+      //  - Pure selected-color outer gradient edges (zero gray contamination)
+      //  - Solid opaque sculptural core with subtle overhead relief lighting
+      function renderWaveScene(targetCanvas, color, isActiveLayer, extraHalo, bloom) {
         const c = targetCanvas.getContext('2d');
         c.save();
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
-        c.clearRect(0, 0, cssW, cssH);
+
+        // Opaque archival background so active color 100% replaces base gray & its edges
+        c.fillStyle = pageBg.hex;
+        c.fillRect(0, 0, cssW, cssH);
+
+        const xPad = 10;
+        const midY = cssH * 0.44;     // Slightly elevated to leave quiet gallery floor plane below
+        const maxAmp = cssH * 0.31;
+        const floorY = cssH * 0.855;  // Glossy architectural floor reflection axis
 
         if (!waveUpper || bloom <= 0.001) {
+          const grad = c.createLinearGradient(0, midY - 3, 0, midY + 3);
+          grad.addColorStop(0, pageBg.hex);
+          grad.addColorStop(0.5, baseGray.hex);
+          grad.addColorStop(1, pageBg.hex);
+          c.fillStyle = grad;
+          c.fillRect(xPad, midY - 3, cssW - xPad * 2, 6);
           c.restore();
           return;
         }
 
-        const xPad = 8;
-        const midY = cssH * 0.5;
-        const maxAmp = cssH * 0.35;
         const rgb = `${color.r}, ${color.g}, ${color.b}`;
+        const isNearBg = Math.abs(color.lum - pageBg.lum) < 0.05;
 
-        c.filter = 'blur(8.5px)';
-        c.fillStyle = `rgba(${rgb}, 0.24)`;
-        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.12 * bloom, 1.8, xPad);
+        // -----------------------------------------------------------------------
+        // 1. Subtle Architectural Floor Reflection (echoes Maya/3ds Max glossy floor)
+        // -----------------------------------------------------------------------
+        if (!isNearBg) {
+          c.save();
+          c.filter = 'blur(4.2px)';
+          const reflAlpha = isActiveLayer ? (extraHalo ? 0.135 : 0.105) : 0.085;
+          const reflGrad = c.createLinearGradient(0, floorY - 7, 0, floorY + 12);
+          reflGrad.addColorStop(0, `rgba(${rgb}, ${reflAlpha.toFixed(3)})`);
+          reflGrad.addColorStop(0.55, `rgba(${rgb}, ${(reflAlpha * 0.42).toFixed(3)})`);
+          reflGrad.addColorStop(1, `rgba(${rgb}, 0)`);
+          c.fillStyle = reflGrad;
+          // Compressed inverted silhouette resting along the architectural floor plane
+          traceWavePath(c, waveLower, waveUpper, cssW, floorY, maxAmp * 0.22, bloom, 0.7, xPad);
+          c.fill();
+          c.restore();
+        }
+
+        // -----------------------------------------------------------------------
+        // 2. Pure Selected-Color Optical Gradient Edges (zero gray outline!)
+        // -----------------------------------------------------------------------
+        if (!isNearBg) {
+          // Wide velvety color gradation bloom (deepens slightly during inhale/resonance)
+          c.save();
+          const outerBlur = extraHalo ? 9.5 : (isActiveLayer ? 5.8 : 4.6);
+          const outerAlpha = extraHalo ? 0.56 : (isActiveLayer ? 0.48 : 0.58);
+          c.filter = `blur(${outerBlur}px)`;
+          c.fillStyle = `rgba(${rgb}, ${outerAlpha})`;
+          traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, (extraHalo ? 1.09 : 1.05) * bloom, 1.4, xPad);
+          c.fill();
+          c.restore();
+
+          // Tight mid-gradation penumbra in pure selected color
+          c.save();
+          c.filter = isActiveLayer ? 'blur(2.4px)' : 'blur(2.0px)';
+          c.fillStyle = `rgba(${rgb}, 0.88)`;
+          traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.01 * bloom, 1.0, xPad);
+          c.fill();
+          c.restore();
+        } else {
+          // Pure white active wave cleanly softens outward to erase the #a8a8a8 gray wave
+          c.save();
+          c.filter = 'blur(5.0px)';
+          c.fillStyle = color.hex;
+          traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.12 * bloom, 2.0, xPad);
+          c.fill();
+          c.restore();
+        }
+
+        // -----------------------------------------------------------------------
+        // 3. Solid Opaque Sculptural Core (zero internal transparency, top-lit relief)
+        // -----------------------------------------------------------------------
+        const reliefFill = makeSculpturalFill(c, color, midY, maxAmp);
+
+        c.save();
+        c.filter = 'blur(0.7px)';
+        c.fillStyle = reliefFill;
+        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.92 * bloom, 0.75, xPad);
         c.fill();
+        c.restore();
+
+        c.save();
+        c.fillStyle = reliefFill;
+        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.80 * bloom, 0.55, xPad);
+        c.fill();
+        c.restore();
+
+        // -----------------------------------------------------------------------
+        // 4. Microscopic Architectural Registration Hairlines (locks to 1575px edges)
+        // -----------------------------------------------------------------------
+        const tickColor = pageBg.lum < 0.35 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.16)';
+        c.strokeStyle = tickColor;
+        c.lineWidth = 0.75;
+        c.beginPath();
+        c.moveTo(xPad - 4, midY - 5);
+        c.lineTo(xPad - 4, midY + 5);
+        c.moveTo(cssW - xPad + 4, midY - 5);
+        c.lineTo(cssW - xPad + 4, midY + 5);
+        c.stroke();
+
         c.restore();
       }
 
       // =========================================================================
-      // Main Render Loop (synchronized slow breath, seamless GPU gradient front)
+      // Main Render Loop: Slow Breath + Live Symphonic Resonance + Pure Color Mask
       // =========================================================================
       let rafId = null;
 
@@ -686,9 +792,9 @@
         }
 
         if (cacheDirty && cssW > 0 && cssH > 0) {
-          renderSolidWave(offBase, baseGray, false, false, bloomProgress);
-          renderSolidWave(offPlayed, ink, true, true, bloomProgress);
-          renderBreathAura(offPlayedAura, ink, bloomProgress);
+          renderWaveScene(offBase, baseGray, false, false, bloomProgress);
+          renderWaveScene(offPlayed, ink, true, false, bloomProgress);
+          renderWaveScene(offPlayedBreath, ink, true, true, bloomProgress);
           cacheDirty = false;
         }
 
@@ -700,24 +806,48 @@
           breathEnvelope = targetEnv;
         }
 
-        if (breathEnvelope > 0.001) {
+        // Measure real-time symphonic acoustic pressure (weighted toward orchestral body)
+        let targetAcoustic = 0;
+        if (isPlaying && analyser && freqData) {
+          analyser.getByteFrequencyData(freqData);
+          let lowSum = 0;
+          let midSum = 0;
+          for (let i = 1; i <= 16; i++) lowSum += freqData[i];
+          for (let i = 17; i <= 48; i++) midSum += freqData[i];
+          const lowNorm = lowSum / (16 * 255);
+          const midNorm = midSum / (32 * 255);
+          targetAcoustic = Math.min(1, lowNorm * 0.68 + midNorm * 0.32);
+        }
+        // Solemn orchestral inertia (slow attack, slower dignified release)
+        const acousticRate = targetAcoustic > acousticEnergy ? 0.0055 : 0.0024;
+        acousticEnergy += (targetAcoustic - acousticEnergy) * Math.min(1, dt * acousticRate);
+        if (!isPlaying && acousticEnergy < 0.002) acousticEnergy = 0;
+
+        if (breathEnvelope > 0.001 || acousticEnergy > 0.002) {
           breathPhase = (breathPhase + (dt / BREATH_PERIOD_MS) * Math.PI * 2) % (Math.PI * 2);
           needsNextFrame = true;
         } else {
           breathPhase = 0;
         }
 
+        // Combine meditative 5.4s breath + live acoustic resonance
         const breathCycle = 0.5 - 0.5 * Math.cos(breathPhase);
-        const activeBreath = breathCycle * breathEnvelope;
+        const combinedLife = Math.min(1, (breathCycle * 0.72 + acousticEnergy * 0.58) * breathEnvelope);
 
-        const xPad = 8;
+        // Update live elapsed / total duration counter while playing
+        if (isPlaying) {
+          updateDurationDisplay(true);
+        }
+
+        const xPad = 10;
         const usableW = cssW - xPad * 2;
-        const midY = cssH * 0.5;
+        const midY = cssH * 0.44;
         const duration = audio.duration && isFinite(audio.duration) ? audio.duration : 0;
         const progress = duration > 0 ? Math.min(1, Math.max(0, audio.currentTime / duration)) : 0;
         const playX = xPad + progress * usableW;
 
-        const waveBreathScaleY = 1 + (activeBreath - 0.18 * breathEnvelope) * 0.095;
+        // Subtle, dignified vertical swell anchored around the wave centerline
+        const waveBreathScaleY = 1 + (combinedLife - 0.14 * breathEnvelope) * 0.105;
 
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -728,10 +858,11 @@
         ctx.scale(1, waveBreathScaleY);
         ctx.translate(0, -midY);
 
-        // 1. Solid #a8a8a8 background wave with softened edges
+        // 1. Draw resting #a8a8a8 architectural wave + reflection
         ctx.drawImage(offBase, 0, 0, cssW, cssH);
 
-        // 2. Seamless GPU gradient-masked active color wave
+        // 2. Replace played span seamlessly with pure selected-color wave (on opaque #ffffff)
+        //    so zero gray edge ever bleeds through around bright or pastel colors!
         if (progress > 0.0005 && waveUpper) {
           const mCtx = offMasked.getContext('2d');
           mCtx.save();
@@ -739,15 +870,18 @@
           mCtx.globalCompositeOperation = 'source-over';
           mCtx.clearRect(0, 0, cssW, cssH);
 
-          if (activeBreath > 0.005) {
-            mCtx.globalAlpha = activeBreath * 0.85;
-            mCtx.drawImage(offPlayedAura, 0, 0, cssW, cssH);
+          // Draw opaque selected-color base scene
+          mCtx.drawImage(offPlayed, 0, 0, cssW, cssH);
+
+          // Cross-fade smoothly into deeper optical halo scene as the symphony inhales/swells
+          if (combinedLife > 0.01) {
+            mCtx.globalAlpha = combinedLife * 0.85;
+            mCtx.drawImage(offPlayedBreath, 0, 0, cssW, cssH);
             mCtx.globalAlpha = 1;
           }
 
-          mCtx.drawImage(offPlayed, 0, 0, cssW, cssH);
-
-          const feather = 34;
+          // Hardware-smooth linear-gradient alpha mask at the advancing playback front
+          const feather = 36;
           const gradStart = Math.max(0, playX - feather * 0.5);
           const gradEnd = Math.min(cssW, playX + feather * 0.5);
           const maskGrad = mCtx.createLinearGradient(gradStart, 0, gradEnd, 0);
@@ -778,9 +912,11 @@
       function setPlayingUI(playing) {
         rootEl.classList.toggle('is-playing', playing);
         metaFoldEl.setAttribute('aria-hidden', String(!(playing && hasAnyMetadata())));
+        updateDurationDisplay(playing);
       }
 
       function togglePlay() {
+        ensureAcousticAnalyser();
         if (audio.paused) {
           audio.play().catch(() => {});
         } else {
@@ -790,9 +926,10 @@
 
       function seekFromClientX(clientX, autoPlay) {
         const rect = stageEl.getBoundingClientRect();
-        const xPad = 8;
+        const xPad = 10;
         const usableW = Math.max(1, rect.width - xPad * 2);
         const rel = Math.min(1, Math.max(0, (clientX - rect.left - xPad) / usableW));
+        ensureAcousticAnalyser();
 
         if (audio.duration && isFinite(audio.duration)) {
           audio.currentTime = rel * audio.duration;
@@ -807,6 +944,7 @@
         if (autoPlay && audio.paused) {
           audio.play().catch(() => {});
         }
+        updateDurationDisplay(!audio.paused && !audio.ended);
         requestRender();
       }
 
@@ -838,9 +976,11 @@
           togglePlay();
         } else if (e.code === 'ArrowRight' && isFinite(audio.duration)) {
           audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+          updateDurationDisplay(!audio.paused && !audio.ended);
           requestRender();
         } else if (e.code === 'ArrowLeft' && isFinite(audio.duration)) {
           audio.currentTime = Math.max(0, audio.currentTime - 5);
+          updateDurationDisplay(!audio.paused && !audio.ended);
           requestRender();
         }
       });
