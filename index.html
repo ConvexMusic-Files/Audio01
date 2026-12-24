@@ -20,7 +20,7 @@
       -webkit-user-select: none;
     }
 
-    .diatom-bar {
+    .wave-bar {
       position: relative;
       width: 1575px;
       max-width: 100%;
@@ -31,8 +31,8 @@
       overflow: hidden;
     }
 
-    /* Subtle breathing ink dot — echoes Diatom Archive's 7px breathing polarity dot */
-    .diatom-dot-hit {
+    /* Minimal breathing play/pause dot */
+    .wave-dot-hit {
       position: relative;
       flex: 0 0 26px;
       height: 100%;
@@ -47,54 +47,49 @@
       z-index: 2;
     }
 
-    .diatom-dot {
+    .wave-dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: transparent;
-      border: 1px solid var(--ink-solid, #000000);
-      opacity: 0.62;
+      background: #cccccc;
+      box-shadow: 0 0 4px rgba(180, 180, 180, 0.55);
       transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
                   background-color 0.55s ease,
-                  opacity 0.55s ease,
                   box-shadow 0.55s ease;
     }
 
-    .diatom-dot-hit:hover .diatom-dot {
-      opacity: 0.95;
-      transform: scale(1.18);
-    }
-
-    .diatom-bar.is-playing .diatom-dot {
+    .wave-dot-hit:hover .wave-dot {
       background: var(--ink-solid, #000000);
-      border-color: var(--ink-solid, #000000);
-      opacity: 0.92;
-      animation: diatom-breathe 5.4s ease-in-out infinite;
+      transform: scale(1.15);
+      box-shadow: 0 0 7px rgba(var(--ink-rgb, 0, 0, 0), 0.35);
     }
 
-    .diatom-bar.is-loading .diatom-dot {
-      animation: diatom-loading 2.2s ease-in-out infinite;
+    .wave-bar.is-playing .wave-dot {
+      background: var(--ink-solid, #000000);
+      animation: dot-breathe 5.4s ease-in-out infinite;
     }
 
-    @keyframes diatom-breathe {
+    .wave-bar.is-loading .wave-dot {
+      animation: dot-loading 2.2s ease-in-out infinite;
+    }
+
+    @keyframes dot-breathe {
       0%, 100% {
-        transform: scale(0.86);
-        opacity: 0.45;
-        box-shadow: 0 0 4px rgba(var(--ink-rgb, 0, 0, 0), 0.20);
+        transform: scale(0.88);
+        box-shadow: 0 0 4px rgba(var(--ink-rgb, 0, 0, 0), 0.25);
       }
       50% {
-        transform: scale(1.16);
-        opacity: 0.95;
-        box-shadow: 0 0 11px rgba(var(--ink-rgb, 0, 0, 0), 0.46);
+        transform: scale(1.14);
+        box-shadow: 0 0 10px rgba(var(--ink-rgb, 0, 0, 0), 0.48);
       }
     }
 
-    @keyframes diatom-loading {
-      0%, 100% { opacity: 0.25; transform: scale(0.85); }
-      50%      { opacity: 0.75; transform: scale(1.05); }
+    @keyframes dot-loading {
+      0%, 100% { transform: scale(0.85); opacity: 0.45; }
+      50%      { transform: scale(1.05); opacity: 0.95; }
     }
 
-    .diatom-stage {
+    .wave-stage {
       position: relative;
       flex: 1 1 auto;
       height: 100%;
@@ -102,7 +97,7 @@
       touch-action: none;
     }
 
-    .diatom-canvas {
+    .wave-canvas {
       display: block;
       width: 100%;
       height: 100%;
@@ -110,12 +105,12 @@
   </style>
 </head>
 <body>
-  <div class="diatom-bar is-loading" id="playerBar" role="region" aria-label="Audio Player">
-    <button class="diatom-dot-hit" id="toggleBtn" type="button" aria-label="Play or Pause">
-      <span class="diatom-dot"></span>
+  <div class="wave-bar is-loading" id="playerBar" role="region" aria-label="Audio Player">
+    <button class="wave-dot-hit" id="toggleBtn" type="button" aria-label="Play or Pause">
+      <span class="wave-dot"></span>
     </button>
-    <div class="diatom-stage" id="waveStage">
-      <canvas class="diatom-canvas" id="waveCanvas"></canvas>
+    <div class="wave-stage" id="waveStage">
+      <canvas class="wave-canvas" id="waveCanvas"></canvas>
     </div>
   </div>
 
@@ -146,6 +141,8 @@
       }
 
       const ink = parseHexRGB(hexColorRaw);
+      const baseGray = { r: 210, g: 210, b: 210, hex: '#d2d2d2' };
+
       const barEl = document.getElementById('playerBar');
       const toggleBtn = document.getElementById('toggleBtn');
       const stageEl = document.getElementById('waveStage');
@@ -158,63 +155,24 @@
       barEl.style.setProperty('--ink-rgb', `${ink.r}, ${ink.g}, ${ink.b}`);
 
       // =========================================================================
-      // Audio element + Web Audio live analyser (streaming-first for symphonies)
+      // Streaming-first HTML5 Audio (instant start even on 45-minute symphonies)
       // =========================================================================
       const audio = new Audio();
       audio.crossOrigin = 'anonymous';
       audio.preload = 'metadata';
       audio.src = encodeURI(decodeURI(audioSrc));
 
-      let audioCtx = null;
-      let analyser = null;
-      let sourceNode = null;
-      let freqData = null;
-
-      function ensureLiveAudioGraph() {
-        if (audioCtx) {
-          if (audioCtx.state === 'suspended') audioCtx.resume();
-          return;
-        }
-        try {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          audioCtx = new AC();
-          analyser = audioCtx.createAnalyser();
-          analyser.fftSize = 256;
-          analyser.smoothingTimeConstant = 0.86;
-          sourceNode = audioCtx.createMediaElementSource(audio);
-          sourceNode.connect(analyser);
-          analyser.connect(audioCtx.destination);
-          freqData = new Uint8Array(analyser.frequencyBinCount);
-        } catch (err) {
-          // Graceful fallback: HTML5 audio still plays cleanly even without live analyser
-          analyser = null;
-        }
-      }
-
       // =========================================================================
-      // Organic Waveform Data Model (multi-layer symphonic morphology)
+      // Single Continuous Symphonic Wave Data Model
       // =========================================================================
-      const BINS = 420; // Dense enough for intricate symphonic structure across 1575px
-      let waveData = null;
-      let bloomProgress = 0; // 0 -> 1 smooth botanical reveal
+      const BINS = 380;
+      let waveUpper = null;
+      let waveLower = null;
+      let bloomProgress = 0;
       let bloomStartTime = 0;
       let isDragging = false;
       let hoverX = -1;
-      let smoothedEnergy = 0;
-      let livePhase = 0;
 
-      // Deterministic PRNG so organic tendrils & spores stay completely stable
-      function mulberry32(seed) {
-        let a = seed >>> 0;
-        return function () {
-          a |= 0; a = (a + 0x6D2B79F5) | 0;
-          let t = Math.imul(a ^ (a >>> 15), 1 | a);
-          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        };
-      }
-
-      // Multi-pass Gaussian-like smoothing for liquid organic contours
       function smoothArray(arr, passes) {
         let cur = Float32Array.from(arr);
         const next = new Float32Array(arr.length);
@@ -232,154 +190,66 @@
         return cur;
       }
 
-      // Build organic diatom morphology from precomputed or decoded envelopes
-      function buildMorphology(rmsRaw, peakRaw, fluxRaw) {
+      // Build a single sculptural, fluid symphonic envelope
+      function buildSingleWave(rmsRaw, peakRaw) {
         const n = rmsRaw.length;
-        // Symphonic adaptive dynamic range:
-        // Preserves whisper-quiet pianissimo while letting swells bloom organically
-        const rms = new Float32Array(n);
-        const peak = new Float32Array(n);
-        const flux = new Float32Array(n);
-
         let maxRms = 1e-6, minRms = Infinity;
         let maxPeak = 1e-6, minPeak = Infinity;
-        let maxFlux = 1e-6;
+
         for (let i = 0; i < n; i++) {
           if (rmsRaw[i] > maxRms) maxRms = rmsRaw[i];
           if (rmsRaw[i] > 0 && rmsRaw[i] < minRms) minRms = rmsRaw[i];
           if (peakRaw[i] > maxPeak) maxPeak = peakRaw[i];
           if (peakRaw[i] > 0 && peakRaw[i] < minPeak) minPeak = peakRaw[i];
-          if (fluxRaw[i] > maxFlux) maxFlux = fluxRaw[i];
         }
         if (!isFinite(minRms)) minRms = 0;
         if (!isFinite(minPeak)) minPeak = 0;
 
-        // Slight floor relief so steady passages still show subtle symphonic breath
-        const rmsFloor = minRms * 0.55;
+        const rmsFloor = minRms * 0.52;
         const peakFloor = minPeak * 0.45;
         const rmsSpan = Math.max(1e-6, maxRms - rmsFloor);
         const peakSpan = Math.max(1e-6, maxPeak - peakFloor);
 
+        const upper = new Float32Array(n);
+        const lower = new Float32Array(n);
+
         for (let i = 0; i < n; i++) {
-          const edge = Math.min(1, i / 12, (n - 1 - i) / 12);
+          // Graceful tapered ends
+          const edge = Math.min(1, i / 10, (n - 1 - i) / 10);
           const rn = Math.max(0, (rmsRaw[i] - rmsFloor) / rmsSpan);
           const pn = Math.max(0, (peakRaw[i] - peakFloor) / peakSpan);
-          const fn = Math.max(0, fluxRaw[i] / maxFlux);
 
-          // Higher exponent (~0.88) preserves sculptural orchestral contrast instead of flattening
-          rms[i] = (0.08 + 0.92 * Math.pow(rn, 0.85)) * edge;
-          peak[i] = (0.08 + 0.92 * Math.pow(pn, 0.92)) * edge;
-          flux[i] = Math.pow(fn, 0.82) * edge;
+          // Sculptural dynamic contrast: delicate thin line in silence, broad fluid swell in tutti
+          const combined = rn * 0.48 + pn * 0.52;
+          const shape = Math.pow(combined, 0.92);
+
+          // Subtle natural asymmetry between upper & lower contours so it feels organic, never rigid
+          const upperVal = (0.045 + 0.955 * shape * (0.94 + 0.06 * Math.pow(pn, 0.8))) * edge;
+          const lowerVal = (0.045 + 0.955 * shape * (0.90 + 0.10 * Math.pow(rn, 0.85))) * edge;
+          upper[i] = upperVal;
+          lower[i] = lowerVal;
         }
 
-        // Layered organic membranes (airy translucent veil folds like Diatom Archive)
-        const outerVeilUpper = smoothArray(peak, 4);
-        const outerVeilLower = smoothArray(rms, 5);
-        const midMembraneUpper = smoothArray(
-          peak.map((v, i) => v * 0.62 + flux[i] * 0.38),
-          2
-        );
-        const midMembraneLower = smoothArray(
-          rms.map((v, i) => v * 0.72 + peak[i] * 0.28),
-          2
-        );
-        const innerSpine = smoothArray(
-          rms.map((v, i) => rms[i] * 0.45 + flux[i] * 0.55),
-          1
-        );
-        // Gentle biological centerline undulation
-        const spineDrift = smoothArray(
-          peak.map((v, i) => (v - rms[i]) * 0.52 * Math.sin(i * 0.065) + (flux[i] - 0.3) * 0.16 * Math.cos(i * 0.04)),
-          4
-        );
-
-        // Extract microscopic ink spores (nodes) & gossamer filaments
-        const rand = mulberry32(21401575);
-        const nodes = [];
-        for (let i = 3; i < n - 3; i++) {
-          const val = peak[i] * 0.58 + flux[i] * 0.42;
-          const prevVal = peak[i - 1] * 0.58 + flux[i - 1] * 0.42;
-          const nextVal = peak[i + 1] * 0.58 + flux[i + 1] * 0.42;
-          const isLocalMax = val >= prevVal && val >= nextVal;
-
-          // Richer spore clusters in dense orchestral swells, fine dust motes in quiet passages
-          if ((isLocalMax && val > 0.14) || (val > 0.28 && rand() < 0.36)) {
-            const count = val > 0.55 ? 2 : 1;
-            for (let k = 0; k < count; k++) {
-              const side = rand() < 0.5 ? -1 : 1;
-              const spread = 0.12 + Math.pow(rand(), 0.72) * 1.05;
-              const radius = 0.55 + Math.pow(val, 1.5) * 2.9 * (0.45 + rand() * 0.85);
-              const halo = radius * (3.6 + rand() * 4.4);
-              const opacity = 0.25 + Math.min(0.72, val * 0.86);
-              nodes.push({
-                u: Math.min(0.992, Math.max(0.008, (i + (rand() - 0.5) * 1.4) / (n - 1))),
-                side,
-                spread,
-                amp: side < 0 ? outerVeilUpper[i] : outerVeilLower[i],
-                drift: spineDrift[i],
-                radius,
-                halo,
-                opacity
-              });
-            }
-          }
-        }
-        nodes.sort((a, b) => a.u - b.u);
-
-        // Build delicate neural/diatom web filaments connecting neighboring spores
-        const filaments = [];
-        for (let i = 0; i < nodes.length; i++) {
-          const a = nodes[i];
-          let links = 0;
-          for (let j = i + 1; j < nodes.length && links < 4; j++) {
-            const b = nodes[j];
-            const du = b.u - a.u;
-            if (du > 0.036) break;
-            if (du > 0.002 && rand() < 0.62) {
-              filaments.push({
-                a,
-                b,
-                bend: (rand() - 0.5) * 22,
-                alpha: 0.055 + rand() * 0.125
-              });
-              links++;
-            }
-          }
-        }
-
-        return {
-          n,
-          outerVeilUpper,
-          outerVeilLower,
-          midMembraneUpper,
-          midMembraneLower,
-          innerSpine,
-          spineDrift,
-          nodes,
-          filaments
-        };
+        // Smooth just enough for fluid calligraphic curves without losing symphonic phrasing
+        waveUpper = smoothArray(upper, 2);
+        waveLower = smoothArray(lower, 3);
       }
 
-      // Analyze PCM AudioBuffer into symphonic multi-feature envelopes
       function extractFromAudioBuffer(buffer) {
         const ch0 = buffer.getChannelData(0);
         const ch1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
         const total = ch0.length;
         const step = Math.max(1, Math.floor(total / BINS));
-        // Sub-sample stride so even a 45-minute symphony decodes envelopes in < 40ms
         const stride = Math.max(1, Math.floor(step / 480));
 
         const rms = new Float32Array(BINS);
         const peak = new Float32Array(BINS);
-        const flux = new Float32Array(BINS);
 
         for (let b = 0; b < BINS; b++) {
           const start = b * step;
           const end = Math.min(total, start + step);
           let sumSq = 0;
           let maxAbs = 0;
-          let diffSum = 0;
-          let prev = 0;
           let count = 0;
 
           for (let i = start; i < end; i += stride) {
@@ -387,46 +257,34 @@
             const abs = Math.abs(s);
             sumSq += s * s;
             if (abs > maxAbs) maxAbs = abs;
-            diffSum += Math.abs(s - prev);
-            prev = s;
             count++;
           }
 
           rms[b] = count > 0 ? Math.sqrt(sumSq / count) : 0;
           peak[b] = maxAbs;
-          flux[b] = count > 0 ? diffSum / count : 0;
         }
 
-        return buildMorphology(rms, peak, flux);
+        buildSingleWave(rms, peak);
       }
 
-      // Load waveform: check optional lightweight .peaks.json first (instant for huge symphonies),
-      // otherwise fetch & decode the MP3 cleanly in the background.
       async function loadWaveformData() {
         const encodedUrl = encodeURI(decodeURI(audioSrc));
         const peaksUrl = encodedUrl.replace(/\.[^/.]+$/, '.peaks.json');
 
-        // 1. Optional precomputed peaks sidecar (0ms instant load for long symphonies)
+        // 1. Optional precomputed peaks sidecar (instant 0ms load for long symphonies)
         try {
           const sidecar = await fetch(peaksUrl);
           if (sidecar.ok) {
             const json = await sidecar.json();
             if (Array.isArray(json.rms) && Array.isArray(json.peak)) {
-              const flux = Array.isArray(json.flux) ? json.flux : json.peak;
-              waveData = buildMorphology(
-                Float32Array.from(json.rms),
-                Float32Array.from(json.peak),
-                Float32Array.from(flux)
-              );
+              buildSingleWave(Float32Array.from(json.rms), Float32Array.from(json.peak));
               finishWaveformLoad();
               return;
             }
           }
-        } catch (_) {
-          // No sidecar present — proceed to direct MP3 decoding
-        }
+        } catch (_) {}
 
-        // 2. Direct background decode of the MP3
+        // 2. Direct background MP3 decode
         try {
           const resp = await fetch(encodedUrl);
           if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -434,23 +292,20 @@
           const AC = window.AudioContext || window.webkitAudioContext;
           const decodeCtx = new AC();
           const audioBuf = await decodeCtx.decodeAudioData(arrayBuf);
-          waveData = extractFromAudioBuffer(audioBuf);
+          extractFromAudioBuffer(audioBuf);
           if (decodeCtx.close) decodeCtx.close().catch(() => {});
           finishWaveformLoad();
-        } catch (err) {
-          // Graceful organic fallback if remote decoding is blocked
-          const rand = mulberry32(40499);
+        } catch (_) {
+          // Graceful fallback contour
           const rms = new Float32Array(BINS);
           const peak = new Float32Array(BINS);
-          const flux = new Float32Array(BINS);
           for (let i = 0; i < BINS; i++) {
             const u = i / BINS;
-            const env = Math.sin(u * Math.PI) * (0.45 + 0.55 * Math.abs(Math.sin(u * 9.3)));
-            rms[i] = env * (0.6 + rand() * 0.4);
-            peak[i] = env * (0.7 + rand() * 0.5);
-            flux[i] = env * (0.4 + rand() * 0.6);
+            const env = Math.sin(u * Math.PI) * (0.35 + 0.65 * Math.abs(Math.sin(u * 8.5)));
+            rms[i] = env;
+            peak[i] = env;
           }
-          waveData = buildMorphology(rms, peak, flux);
+          buildSingleWave(rms, peak);
           finishWaveformLoad();
         }
       }
@@ -463,13 +318,13 @@
       }
 
       // =========================================================================
-      // High-DPI Canvas & Organic Sumi-Ink Renderer
+      // High-DPI Single Solid Wave Renderer with Softened Gradient Edges
       // =========================================================================
       let cssW = 0;
       let cssH = 0;
       let dpr = 1;
-      let offPlayed = document.createElement('canvas');
-      let offUnplayed = document.createElement('canvas');
+      const offBase = document.createElement('canvas');   // Light gray solid wave + softened edges
+      const offPlayed = document.createElement('canvas'); // Deep black solid wave + gradient edges
       let cacheDirty = true;
 
       function resizeCanvas() {
@@ -480,16 +335,16 @@
 
         canvas.width = Math.round(cssW * dpr);
         canvas.height = Math.round(cssH * dpr);
+        offBase.width = canvas.width;
+        offBase.height = canvas.height;
         offPlayed.width = canvas.width;
         offPlayed.height = canvas.height;
-        offUnplayed.width = canvas.width;
-        offUnplayed.height = canvas.height;
         cacheDirty = true;
         requestRender();
       }
 
-      // Draw a smooth organic closed membrane ribbon between upper[] and lower[] arrays
-      function traceMembrane(c, upper, lower, drift, w, midY, maxAmp, scaleY, xPad) {
+      // Trace the single continuous organic wave silhouette
+      function traceWavePath(c, upper, lower, w, midY, maxAmp, scaleY, minHalfThickness, xPad) {
         const n = upper.length;
         const usableW = w - xPad * 2;
         const xs = new Float32Array(n);
@@ -499,19 +354,22 @@
         for (let i = 0; i < n; i++) {
           const u = i / (n - 1);
           xs[i] = xPad + u * usableW;
-          const base = midY + drift[i] * maxAmp * 0.35 * scaleY;
-          ysTop[i] = base - upper[i] * maxAmp * scaleY;
-          ysBot[i] = base + lower[i] * maxAmp * scaleY;
+          const topH = Math.max(minHalfThickness, upper[i] * maxAmp * scaleY);
+          const botH = Math.max(minHalfThickness, lower[i] * maxAmp * scaleY);
+          ysTop[i] = midY - topH;
+          ysBot[i] = midY + botH;
         }
 
         c.beginPath();
-        c.moveTo(xs[0], ysTop[0]);
+        c.moveTo(xs[0], midY);
+        c.lineTo(xs[0], ysTop[0]);
         for (let i = 1; i < n - 1; i++) {
           const xc = (xs[i] + xs[i + 1]) * 0.5;
           const yc = (ysTop[i] + ysTop[i + 1]) * 0.5;
           c.quadraticCurveTo(xs[i], ysTop[i], xc, yc);
         }
         c.lineTo(xs[n - 1], ysTop[n - 1]);
+        c.lineTo(xs[n - 1], midY);
         c.lineTo(xs[n - 1], ysBot[n - 1]);
 
         for (let i = n - 2; i >= 1; i--) {
@@ -523,157 +381,71 @@
         c.closePath();
       }
 
-      // Draw a single continuous calligraphic spline contour
-      function traceContour(c, arr, drift, sign, w, midY, maxAmp, scaleY, xPad) {
-        const n = arr.length;
-        const usableW = w - xPad * 2;
-        c.beginPath();
-        for (let i = 0; i < n; i++) {
-          const x = xPad + (i / (n - 1)) * usableW;
-          const y = midY + (drift[i] * 0.35 + sign * arr[i]) * maxAmp * scaleY;
-          if (i === 0) {
-            c.moveTo(x, y);
-          } else {
-            const prevX = xPad + ((i - 1) / (n - 1)) * usableW;
-            const prevY = midY + (drift[i - 1] * 0.35 + sign * arr[i - 1]) * maxAmp * scaleY;
-            c.quadraticCurveTo(prevX, prevY, (prevX + x) * 0.5, (prevY + y) * 0.5);
-          }
-        }
-      }
-
-      function inkRgba(alpha) {
-        return `rgba(${ink.r}, ${ink.g}, ${ink.b}, ${alpha.toFixed(4)})`;
-      }
-
-      // Pre-render full static organic waveform into an offscreen buffer (played vs unplayed tone)
-      function renderWaveformLayer(targetCanvas, intensity, bloom) {
+      // Render a SINGLE solid opaque wave (zero internal transparency) whose outer
+      // perimeter dissolves smoothly through optical gradient-softened edges into #ffffff.
+      function renderSolidWaveWithSoftEdges(targetCanvas, color, isDeepBlack, bloom) {
         const c = targetCanvas.getContext('2d');
         c.save();
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
-        c.clearRect(0, 0, cssW, cssH);
 
-        const xPad = 8;
-        const usableW = cssW - xPad * 2;
+        // Opaque white surface so no transparency ever bleeds through
+        c.fillStyle = '#ffffff';
+        c.fillRect(0, 0, cssW, cssH);
+
+        const xPad = 10;
         const midY = cssH * 0.5;
-        const maxAmp = cssH * 0.42;
+        const maxAmp = cssH * 0.36;
 
-        // 1. Hair-thin archival resting horizon filament (holds symphonic silence gracefully)
-        c.beginPath();
-        c.moveTo(xPad, midY);
-        c.lineTo(cssW - xPad, midY);
-        c.strokeStyle = inkRgba(0.08 + 0.11 * intensity);
-        c.lineWidth = 0.55;
-        c.stroke();
-
-        if (!waveData || bloom <= 0.001) {
+        if (!waveUpper || bloom <= 0.001) {
+          // Quiet soft resting line before decode completes
+          const grad = c.createLinearGradient(0, midY - 3, 0, midY + 3);
+          grad.addColorStop(0, '#ffffff');
+          grad.addColorStop(0.5, baseGray.hex);
+          grad.addColorStop(1, '#ffffff');
+          c.fillStyle = grad;
+          c.fillRect(xPad, midY - 3, cssW - xPad * 2, 6);
           c.restore();
           return;
         }
 
-        const b = bloom;
-        const {
-          outerVeilUpper,
-          outerVeilLower,
-          midMembraneUpper,
-          midMembraneLower,
-          innerSpine,
-          spineDrift,
-          nodes,
-          filaments
-        } = waveData;
+        const rgb = `${color.r}, ${color.g}, ${color.b}`;
 
-        // 2. Outer diffused sumi-ink atmospheric wash (airy translucent membrane, Diatom Archive style)
+        // 1. Outer soft atmospheric gradient edge (photographic non-cartoon falloff)
         c.save();
-        c.filter = 'blur(5px)';
-        traceMembrane(c, outerVeilUpper, outerVeilLower, spineDrift, cssW, midY, maxAmp, 1.08 * b, xPad);
-        c.fillStyle = inkRgba((0.032 + 0.048 * intensity) * b);
+        c.filter = isDeepBlack ? 'blur(5.2px)' : 'blur(4.2px)';
+        c.fillStyle = `rgba(${rgb}, ${isDeepBlack ? 0.42 : 0.65})`;
+        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.06 * bloom, 1.4, xPad);
         c.fill();
         c.restore();
 
-        // 3. Secondary gossamer veil fold (subtle translucent overlap)
+        // 2. Tight velvety gradient penumbra around the silhouette
         c.save();
-        c.filter = 'blur(1.6px)';
-        traceMembrane(c, outerVeilUpper, midMembraneLower, spineDrift, cssW, midY, maxAmp, 0.84 * b, xPad);
-        c.fillStyle = inkRgba((0.035 + 0.055 * intensity) * b);
+        c.filter = isDeepBlack ? 'blur(2.2px)' : 'blur(1.9px)';
+        c.fillStyle = `rgba(${rgb}, ${isDeepBlack ? 0.85 : 0.92})`;
+        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.0 * bloom, 1.0, xPad);
         c.fill();
         c.restore();
 
-        // 4. Inner translucent biological membrane (luminous, never heavy or blocky)
-        traceMembrane(c, midMembraneUpper, midMembraneLower, spineDrift, cssW, midY, maxAmp, 0.56 * b, xPad);
-        c.fillStyle = inkRgba((0.045 + 0.085 * intensity) * b);
+        // 3. Pure, solid, 100% opaque inner core (zero transparency) with ultra-soft edge kiss
+        c.save();
+        c.filter = 'blur(0.75px)';
+        c.fillStyle = color.hex;
+        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.91 * bloom, 0.75, xPad);
         c.fill();
+        c.restore();
 
-        // 5. Delicate organic core filament (thin ink vein instead of thick solid band)
-        traceMembrane(c, innerSpine, innerSpine, spineDrift, cssW, midY, maxAmp, 0.19 * b, xPad);
-        c.fillStyle = inkRgba((0.075 + 0.18 * intensity) * b);
+        // 4. Crisp solid center anchor so the heart of the wave is unmistakably dense & opaque
+        c.save();
+        c.fillStyle = color.hex;
+        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.78 * bloom, 0.55, xPad);
         c.fill();
-
-        // 6. Calligraphic gossamer contour threads (diatom frustule outlines)
-        c.lineWidth = 0.45;
-        c.strokeStyle = inkRgba((0.09 + 0.17 * intensity) * b);
-        traceContour(c, outerVeilUpper, spineDrift, -1, cssW, midY, maxAmp, 0.88 * b, xPad);
-        c.stroke();
-        traceContour(c, outerVeilLower, spineDrift, 1, cssW, midY, maxAmp, 0.88 * b, xPad);
-        c.stroke();
-
-        c.lineWidth = 0.4;
-        c.strokeStyle = inkRgba((0.12 + 0.24 * intensity) * b);
-        traceContour(c, midMembraneUpper, spineDrift, -1, cssW, midY, maxAmp, 0.54 * b, xPad);
-        c.stroke();
-        traceContour(c, midMembraneLower, spineDrift, 1, cssW, midY, maxAmp, 0.54 * b, xPad);
-        c.stroke();
-
-        // 7. Gossamer neural/diatom filaments bridging organic spores
-        c.lineWidth = 0.38;
-        for (let i = 0; i < filaments.length; i++) {
-          const f = filaments[i];
-          const ax = xPad + f.a.u * usableW;
-          const ay = midY + (f.a.drift * 0.35 + f.a.side * f.a.amp * f.a.spread) * maxAmp * b;
-          const bx = xPad + f.b.u * usableW;
-          const by = midY + (f.b.drift * 0.35 + f.b.side * f.b.amp * f.b.spread) * maxAmp * b;
-          const cx = (ax + bx) * 0.5;
-          const cy = (ay + by) * 0.5 + f.bend * b;
-
-          c.beginPath();
-          c.moveTo(ax, ay);
-          c.quadraticCurveTo(cx, cy, bx, by);
-          c.strokeStyle = inkRgba(f.alpha * (0.42 + 0.98 * intensity) * b);
-          c.stroke();
-        }
-
-        // 8. Microscopic obsidian ink spores with soft smoky radial haloes
-        for (let i = 0; i < nodes.length; i++) {
-          const nd = nodes[i];
-          const x = xPad + nd.u * usableW;
-          const y = midY + (nd.drift * 0.35 + nd.side * nd.amp * nd.spread) * maxAmp * b;
-          const r = nd.radius * (0.68 + 0.42 * intensity) * b;
-          const haloR = nd.halo * (0.85 + 0.25 * intensity) * b;
-
-          // Diffused ink smoke halo
-          if (haloR > 1.2) {
-            const grad = c.createRadialGradient(x, y, 0, x, y, haloR);
-            const hAlpha = nd.opacity * (0.12 + 0.24 * intensity) * b;
-            grad.addColorStop(0, inkRgba(hAlpha));
-            grad.addColorStop(0.42, inkRgba(hAlpha * 0.32));
-            grad.addColorStop(1, inkRgba(0));
-            c.fillStyle = grad;
-            c.beginPath();
-            c.arc(x, y, haloR, 0, Math.PI * 2);
-            c.fill();
-          }
-
-          // Crisp obsidian ink spore core
-          c.fillStyle = inkRgba(nd.opacity * (0.28 + 0.72 * intensity) * b);
-          c.beginPath();
-          c.arc(x, y, Math.max(0.5, r), 0, Math.PI * 2);
-          c.fill();
-        }
+        c.restore();
 
         c.restore();
       }
 
       // =========================================================================
-      // Main Render Loop (runs continuously only during animation/playback)
+      // Main Render Loop
       // =========================================================================
       let rafId = null;
 
@@ -685,164 +457,92 @@
 
       function renderFrame(now) {
         rafId = null;
-
         let needsNextFrame = false;
 
-        // Advance organic bloom animation after waveform loads
-        if (waveData && bloomProgress < 1) {
-          const elapsed = (now - bloomStartTime) / 950;
-          // Smooth botanical ease-out curve
-          const t = Math.min(1, Math.max(0, elapsed));
+        if (waveUpper && bloomProgress < 1) {
+          const t = Math.min(1, Math.max(0, (now - bloomStartTime) / 850));
           bloomProgress = 1 - Math.pow(1 - t, 3);
           cacheDirty = true;
           if (bloomProgress < 1) needsNextFrame = true;
         }
 
-        // Rebuild offscreen layers only when size or bloom changes (super lightweight!)
         if (cacheDirty && cssW > 0 && cssH > 0) {
-          renderWaveformLayer(offUnplayed, 0.22, bloomProgress);
-          renderWaveformLayer(offPlayed, 1.0, bloomProgress);
+          renderSolidWaveWithSoftEdges(offBase, baseGray, false, bloomProgress);
+          renderSolidWaveWithSoftEdges(offPlayed, ink, true, bloomProgress);
           cacheDirty = false;
         }
 
-        // Clear white archival surface
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, cssW, cssH);
 
-        const xPad = 8;
+        const xPad = 10;
         const usableW = cssW - xPad * 2;
-        const midY = cssH * 0.5;
-
-        // Compute playback progress
         const duration = audio.duration && isFinite(audio.duration) ? audio.duration : 0;
         const progress = duration > 0 ? Math.min(1, Math.max(0, audio.currentTime / duration)) : 0;
         const playX = xPad + progress * usableW;
 
-        // Draw unplayed delicate graphite/ink layer
-        ctx.drawImage(offUnplayed, 0, 0, cssW, cssH);
+        // 1. Draw full solid light-gray wave with softened edges
+        ctx.drawImage(offBase, 0, 0, cssW, cssH);
 
-        // Draw saturated obsidian ink layer up to playhead with a soft feathered ink bleed
+        // 2. Reveal deep black wave (with its own gradient edges) smoothly up to playback front
         if (progress > 0.0005) {
-          const feather = 18;
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(0, 0, Math.max(0, playX - feather * 0.5), cssH);
-          ctx.clip();
-          ctx.drawImage(offPlayed, 0, 0, cssW, cssH);
-          ctx.restore();
+          const feather = 28; // Silky gradient leading edge as the deep black advances
+          const solidEnd = Math.max(0, playX - feather * 0.5);
 
-          // Soft organic transition strips across the playhead feather zone
-          const steps = 6;
-          const startX = Math.max(0, playX - feather * 0.5);
-          const stepW = feather / steps;
-          for (let s = 0; s < steps; s++) {
-            const alpha = 1 - (s + 0.5) / steps;
+          if (solidEnd > 0) {
             ctx.save();
-            ctx.globalAlpha = alpha * alpha;
             ctx.beginPath();
-            ctx.rect(startX + s * stepW, 0, stepW + 0.5, cssH);
+            ctx.rect(0, 0, solidEnd, cssH);
+            ctx.clip();
+            ctx.drawImage(offPlayed, 0, 0, cssW, cssH);
+            ctx.restore();
+          }
+
+          // Smooth multi-step horizontal gradient dissolve at the advancing black front
+          const strips = 14;
+          const stripW = feather / strips;
+          for (let s = 0; s < strips; s++) {
+            const u = (s + 0.5) / strips;
+            // Smoothstep easing for completely seamless gradient edge
+            const alpha = 1 - (u * u * (3 - 2 * u));
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.beginPath();
+            ctx.rect(solidEnd + s * stripW, 0, stripW + 0.6, cssH);
             ctx.clip();
             ctx.drawImage(offPlayed, 0, 0, cssW, cssH);
             ctx.restore();
           }
         }
 
-        // Subtle loading shimmer along the horizon while decoding
-        if (!waveData) {
-          const pulse = 0.5 + 0.5 * Math.sin(now * 0.003);
-          const gx = xPad + ((now * 0.09) % usableW);
-          const grad = ctx.createLinearGradient(gx - 140, midY, gx + 140, midY);
-          grad.addColorStop(0, inkRgba(0));
-          grad.addColorStop(0.5, inkRgba(0.18 + 0.12 * pulse));
-          grad.addColorStop(1, inkRgba(0));
-          ctx.strokeStyle = grad;
-          ctx.lineWidth = 1.0;
-          ctx.beginPath();
-          ctx.moveTo(xPad, midY);
-          ctx.lineTo(cssW - xPad, midY);
-          ctx.stroke();
-          needsNextFrame = true;
-        }
-
-        // Live organic breath at playhead while playing
-        const isPlaying = !audio.paused && !audio.ended;
-        if (isPlaying) {
-          needsNextFrame = true;
-          let liveEnergy = 0.25;
-          if (analyser && freqData) {
-            analyser.getByteFrequencyData(freqData);
-            let sum = 0;
-            const bins = Math.min(48, freqData.length);
-            for (let i = 0; i < bins; i++) sum += freqData[i];
-            liveEnergy = sum / (bins * 255);
-          }
-          smoothedEnergy += (liveEnergy - smoothedEnergy) * 0.14;
-          livePhase += 0.045 + smoothedEnergy * 0.08;
-        } else {
-          smoothedEnergy *= 0.9;
-          if (smoothedEnergy > 0.005) needsNextFrame = true;
-        }
-
-        // Playhead hairline & breathing ink spore
-        if (progress > 0 || isPlaying) {
-          const haloR = 5 + smoothedEnergy * 18;
-          const haloGrad = ctx.createRadialGradient(playX, midY, 0, playX, midY, haloR);
-          haloGrad.addColorStop(0, inkRgba(0.28 + smoothedEnergy * 0.32));
-          haloGrad.addColorStop(0.5, inkRgba(0.08 + smoothedEnergy * 0.12));
-          haloGrad.addColorStop(1, inkRgba(0));
-          ctx.fillStyle = haloGrad;
-          ctx.beginPath();
-          ctx.arc(playX, midY, haloR, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Hairline vertical filament
-          const lineHalfH = 14 + smoothedEnergy * (cssH * 0.28);
-          const lineGrad = ctx.createLinearGradient(playX, midY - lineHalfH, playX, midY + lineHalfH);
-          lineGrad.addColorStop(0, inkRgba(0));
-          lineGrad.addColorStop(0.5, inkRgba(0.52));
-          lineGrad.addColorStop(1, inkRgba(0));
-          ctx.strokeStyle = lineGrad;
+        // Subtle whisper-faint vertical hover guide when scrubbing (vanishes when mouse leaves)
+        if (hoverX >= xPad && hoverX <= cssW - xPad) {
+          const hGrad = ctx.createLinearGradient(hoverX, 16, hoverX, cssH - 16);
+          hGrad.addColorStop(0, 'rgba(0,0,0,0)');
+          hGrad.addColorStop(0.5, 'rgba(0,0,0,0.11)');
+          hGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.strokeStyle = hGrad;
           ctx.lineWidth = 0.75;
           ctx.beginPath();
-          ctx.moveTo(playX, midY - lineHalfH);
-          ctx.lineTo(playX, midY + lineHalfH);
-          ctx.stroke();
-
-          // Active core spore on spine
-          ctx.fillStyle = inkRgba(0.88);
-          ctx.beginPath();
-          ctx.arc(playX, midY, 1.7 + smoothedEnergy * 1.4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Hover scrubbing whisper-thin hairline (no tooltip, no text)
-        if (hoverX >= xPad && hoverX <= cssW - xPad) {
-          const hGrad = ctx.createLinearGradient(hoverX, 10, hoverX, cssH - 10);
-          hGrad.addColorStop(0, inkRgba(0));
-          hGrad.addColorStop(0.5, inkRgba(0.22));
-          hGrad.addColorStop(1, inkRgba(0));
-          ctx.strokeStyle = hGrad;
-          ctx.lineWidth = 0.65;
-          ctx.beginPath();
-          ctx.moveTo(hoverX, 10);
-          ctx.lineTo(hoverX, cssH - 10);
+          ctx.moveTo(hoverX, 16);
+          ctx.lineTo(hoverX, cssH - 16);
           ctx.stroke();
         }
 
         ctx.restore();
 
+        if (!audio.paused && !audio.ended) {
+          needsNextFrame = true;
+        }
         if (needsNextFrame) {
           requestRender();
         }
       }
 
       // =========================================================================
-      // Interaction: Click/Drag Waveform to Scrub & Play, Dot or Space to Pause
+      // Interaction: Click/Drag Wave to Seek & Play, Dot or Space to Pause
       // =========================================================================
       function togglePlay() {
-        ensureLiveAudioGraph();
         if (audio.paused) {
           audio.play().catch(() => {});
         } else {
@@ -852,15 +552,13 @@
 
       function seekFromClientX(clientX, autoPlay) {
         const rect = stageEl.getBoundingClientRect();
-        const xPad = 8;
+        const xPad = 10;
         const usableW = Math.max(1, rect.width - xPad * 2);
         const rel = Math.min(1, Math.max(0, (clientX - rect.left - xPad) / usableW));
-        ensureLiveAudioGraph();
 
         if (audio.duration && isFinite(audio.duration)) {
           audio.currentTime = rel * audio.duration;
         } else {
-          // If metadata hasn't finished yet, seek as soon as it arrives
           const onMeta = () => {
             if (isFinite(audio.duration)) audio.currentTime = rel * audio.duration;
             audio.removeEventListener('loadedmetadata', onMeta);
@@ -904,7 +602,6 @@
         requestRender();
       });
 
-      // Keyboard accessibility (Space to play/pause, arrows to scrub ±5s)
       window.addEventListener('keydown', (e) => {
         if (e.code === 'Space') {
           e.preventDefault();
@@ -936,7 +633,6 @@
       audio.addEventListener('timeupdate', requestRender);
       audio.addEventListener('seeked', requestRender);
 
-      // Resize observer for seamless fluid responsiveness
       if (window.ResizeObserver) {
         new ResizeObserver(resizeCanvas).observe(stageEl);
       } else {
