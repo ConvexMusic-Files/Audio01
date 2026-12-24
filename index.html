@@ -36,11 +36,11 @@
       flex-direction: column;
     }
 
-    /* Top bar: larger architectural ▲ + single sculptural wave + subtle gallery reflection */
+    /* Top bar: larger architectural ▲ + single sculptural wave */
     .wave-bar {
       position: relative;
       width: 100%;
-      height: 122px;
+      height: 112px;
       background: var(--page-bg, #ffffff);
       display: flex;
       align-items: center;
@@ -287,7 +287,7 @@
       const DEFAULT_AUDIO = 'Audio/Document1.mp3';
       const audioSrc = params.src || DEFAULT_AUDIO;
       const customWidth = parseInt(params.w || '1575', 10);
-      const customHeight = parseInt(params.h || '122', 10);
+      const customHeight = parseInt(params.h || '112', 10);
 
       const ink = parseHexRGB(params.color, '000000');
       const baseGray = parseHexRGB(params.gray, 'a8a8a8');
@@ -652,8 +652,7 @@
       }
 
       // Render a complete, self-contained wave on opaque pageBg (#ffffff) with:
-      //  - Subtle architectural gallery floor reflection beneath the wave
-      //  - Pure selected-color outer gradient edges (zero gray contamination)
+      //  - Soft, velvety organic optical edges in pure selected color (zero gray fringe)
       //  - Solid opaque sculptural core with subtle overhead relief lighting
       function renderWaveScene(targetCanvas, color, isActiveLayer, extraHalo, bloom) {
         const c = targetCanvas.getContext('2d');
@@ -665,9 +664,8 @@
         c.fillRect(0, 0, cssW, cssH);
 
         const xPad = 10;
-        const midY = cssH * 0.44;     // Slightly elevated to leave quiet gallery floor plane below
-        const maxAmp = cssH * 0.31;
-        const floorY = cssH * 0.855;  // Glossy architectural floor reflection axis
+        const midY = cssH * 0.5;      // Exact vertical center: aligns pixel-for-pixel with ▶ tip
+        const maxAmp = cssH * 0.34;
 
         if (!waveUpper || bloom <= 0.001) {
           const grad = c.createLinearGradient(0, midY - 3, 0, midY + 3);
@@ -684,84 +682,53 @@
         const isNearBg = Math.abs(color.lum - pageBg.lum) < 0.05;
 
         // -----------------------------------------------------------------------
-        // 1. Subtle Architectural Floor Reflection (echoes Maya/3ds Max glossy floor)
+        // 1. Extra-Soft Organic Optical Gradient Edges (pure selected color)
         // -----------------------------------------------------------------------
         if (!isNearBg) {
+          // Wide velvety organic bloom (deepens gently during inhale/resonance)
           c.save();
-          c.filter = 'blur(4.2px)';
-          const reflAlpha = isActiveLayer ? (extraHalo ? 0.135 : 0.105) : 0.085;
-          const reflGrad = c.createLinearGradient(0, floorY - 7, 0, floorY + 12);
-          reflGrad.addColorStop(0, `rgba(${rgb}, ${reflAlpha.toFixed(3)})`);
-          reflGrad.addColorStop(0.55, `rgba(${rgb}, ${(reflAlpha * 0.42).toFixed(3)})`);
-          reflGrad.addColorStop(1, `rgba(${rgb}, 0)`);
-          c.fillStyle = reflGrad;
-          // Compressed inverted silhouette resting along the architectural floor plane
-          traceWavePath(c, waveLower, waveUpper, cssW, floorY, maxAmp * 0.22, bloom, 0.7, xPad);
-          c.fill();
-          c.restore();
-        }
-
-        // -----------------------------------------------------------------------
-        // 2. Pure Selected-Color Optical Gradient Edges (zero gray outline!)
-        // -----------------------------------------------------------------------
-        if (!isNearBg) {
-          // Wide velvety color gradation bloom (deepens slightly during inhale/resonance)
-          c.save();
-          const outerBlur = extraHalo ? 9.5 : (isActiveLayer ? 5.8 : 4.6);
-          const outerAlpha = extraHalo ? 0.56 : (isActiveLayer ? 0.48 : 0.58);
+          const outerBlur = extraHalo ? 11.5 : (isActiveLayer ? 7.6 : 6.4);
+          const outerAlpha = extraHalo ? 0.54 : (isActiveLayer ? 0.46 : 0.56);
           c.filter = `blur(${outerBlur}px)`;
           c.fillStyle = `rgba(${rgb}, ${outerAlpha})`;
           traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, (extraHalo ? 1.09 : 1.05) * bloom, 1.4, xPad);
           c.fill();
           c.restore();
 
-          // Tight mid-gradation penumbra in pure selected color
+          // Soft mid-gradation penumbra in pure selected color
           c.save();
-          c.filter = isActiveLayer ? 'blur(2.4px)' : 'blur(2.0px)';
-          c.fillStyle = `rgba(${rgb}, 0.88)`;
-          traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.01 * bloom, 1.0, xPad);
+          c.filter = isActiveLayer ? 'blur(3.6px)' : 'blur(3.1px)';
+          c.fillStyle = `rgba(${rgb}, 0.86)`;
+          traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.99 * bloom, 0.95, xPad);
           c.fill();
           c.restore();
         } else {
-          // Pure white active wave cleanly softens outward to erase the #a8a8a8 gray wave
+          // Pure white active wave softens outward to cleanly erase the #a8a8a8 gray wave
           c.save();
-          c.filter = 'blur(5.0px)';
+          c.filter = 'blur(6.5px)';
           c.fillStyle = color.hex;
-          traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.12 * bloom, 2.0, xPad);
+          traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 1.14 * bloom, 2.0, xPad);
           c.fill();
           c.restore();
         }
 
         // -----------------------------------------------------------------------
-        // 3. Solid Opaque Sculptural Core (zero internal transparency, top-lit relief)
+        // 2. Solid Opaque Sculptural Core (zero internal transparency, top-lit relief)
         // -----------------------------------------------------------------------
         const reliefFill = makeSculpturalFill(c, color, midY, maxAmp);
 
         c.save();
-        c.filter = 'blur(0.7px)';
+        c.filter = 'blur(1.4px)';
         c.fillStyle = reliefFill;
-        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.92 * bloom, 0.75, xPad);
+        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.88 * bloom, 0.7, xPad);
         c.fill();
         c.restore();
 
         c.save();
         c.fillStyle = reliefFill;
-        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.80 * bloom, 0.55, xPad);
+        traceWavePath(c, waveUpper, waveLower, cssW, midY, maxAmp, 0.72 * bloom, 0.5, xPad);
         c.fill();
         c.restore();
-
-        // -----------------------------------------------------------------------
-        // 4. Microscopic Architectural Registration Hairlines (locks to 1575px edges)
-        // -----------------------------------------------------------------------
-        const tickColor = pageBg.lum < 0.35 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.16)';
-        c.strokeStyle = tickColor;
-        c.lineWidth = 0.75;
-        c.beginPath();
-        c.moveTo(xPad - 4, midY - 5);
-        c.lineTo(xPad - 4, midY + 5);
-        c.moveTo(cssW - xPad + 4, midY - 5);
-        c.lineTo(cssW - xPad + 4, midY + 5);
-        c.stroke();
 
         c.restore();
       }
@@ -841,7 +808,7 @@
 
         const xPad = 10;
         const usableW = cssW - xPad * 2;
-        const midY = cssH * 0.44;
+        const midY = cssH * 0.5;
         const duration = audio.duration && isFinite(audio.duration) ? audio.duration : 0;
         const progress = duration > 0 ? Math.min(1, Math.max(0, audio.currentTime / duration)) : 0;
         const playX = xPad + progress * usableW;
