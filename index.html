@@ -124,7 +124,7 @@
       //   index.html?src=Audio/Document%201.mp3&color=000000&w=1575&h=120
       // =========================================================================
       const params = new URLSearchParams(window.location.search);
-      const DEFAULT_AUDIO = 'Audio/Document 1.mp3';
+      const DEFAULT_AUDIO = 'Audio/Document1.mp3';
       const audioSrc = params.get('src') || DEFAULT_AUDIO;
       const customWidth = parseInt(params.get('w') || '1575', 10);
       const customHeight = parseInt(params.get('h') || '120', 10);
@@ -295,18 +295,14 @@
           extractFromAudioBuffer(audioBuf);
           if (decodeCtx.close) decodeCtx.close().catch(() => {});
           finishWaveformLoad();
-        } catch (_) {
-          // Graceful fallback contour
-          const rms = new Float32Array(BINS);
-          const peak = new Float32Array(BINS);
-          for (let i = 0; i < BINS; i++) {
-            const u = i / BINS;
-            const env = Math.sin(u * Math.PI) * (0.35 + 0.65 * Math.abs(Math.sin(u * 8.5)));
-            rms[i] = env;
-            peak[i] = env;
-          }
-          buildSingleWave(rms, peak);
-          finishWaveformLoad();
+        } catch (err) {
+          console.warn('[Audio Player] Could not load or decode audio:', encodedUrl, err);
+          // Stay as a calm flat horizon line instead of drawing a fake mismatched wave
+          waveUpper = null;
+          waveLower = null;
+          barEl.classList.remove('is-loading');
+          cacheDirty = true;
+          requestRender();
         }
       }
 
