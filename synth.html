@@ -243,17 +243,17 @@
       color: var(--meta-sub-color, #555555);
     }
 
-    /* Mathematical formula line (supports KaTeX LaTeX + Ralph Smith \mathscr) */
+    /* Mathematical formula line — 2nd line, slightly darker gray than lines 3–5 */
     .meta-formula {
       font-weight: 400;
-      color: var(--meta-sub-color, #555555);
-      margin: 2px 0 2px 0;
+      color: var(--meta-formula-color, #2b2b2b);
+      margin: 1px 0 2px 0;
       line-height: 1.5;
     }
 
     .meta-formula .katex {
       font-size: 1.04em;
-      color: var(--meta-sub-color, #555555);
+      color: var(--meta-formula-color, #2b2b2b);
     }
 
     /* Codex helper classes in case raw script spans are ever passed */
@@ -294,9 +294,9 @@
       <div class="meta-inner">
         <div class="meta-block" id="metaBlock">
           <span class="meta-line meta-group" id="metaGroup"></span>
+          <span class="meta-line meta-formula" id="metaFormula"></span>
           <span class="meta-line meta-title" id="metaTitle"></span>
           <span class="meta-line meta-scale" id="metaScale"></span>
-          <span class="meta-line meta-formula" id="metaFormula"></span>
           <span class="meta-line meta-duration" id="metaDuration"></span>
         </div>
       </div>
@@ -414,9 +414,11 @@
 
       if (pageBg.lum < 0.35) {
         document.documentElement.style.setProperty('--meta-group-color', '#ebebeb');
+        document.documentElement.style.setProperty('--meta-formula-color', '#cccccc');
         document.documentElement.style.setProperty('--meta-sub-color', '#9e9e9e');
       } else {
         document.documentElement.style.setProperty('--meta-group-color', '#000000');
+        document.documentElement.style.setProperty('--meta-formula-color', '#2b2b2b');
         document.documentElement.style.setProperty('--meta-sub-color', '#555555');
       }
 
