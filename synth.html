@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>△</title>
+  <style>
+    /* Computer Modern Roman — matches the Synthesizer codex mathematical & title typeface */
+    @font-face {
+      font-family: 'ComputerModernRoman';
+      src: url('https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/fonts/KaTeX_Main-Regular.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'ComputerModernRoman';
+      src: url('https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/fonts/KaTeX_Main-Bold.woff2') format('woff2');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'ComputerModernRoman';
+      src: url('https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/fonts/KaTeX_Main-Italic.woff2') format('woff2');
+      font-weight: 400;
+      font-style: italic;
+      font-display: swap;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      background: var(--page-bg, #ffffff);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .player-root {
+      position: relative;
+      width: 940px;
+      max-width: 100%;
+      margin: 0 auto;
+      background: var(--page-bg, #ffffff);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top bar: outline △ + variable-density vertical harmonic bars */
+    .wave-bar {
+      position: relative;
+      width: 100%;
+      height: 98px;
+      background: var(--page-bg, #ffffff);
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    /* Architectural outline △ toggle — static when paused, rotates 90° to ▷ on play */
+    .tri-hit {
+      position: relative;
+      flex: 0 0 36px;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      padding-left: 2px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      outline: none;
+      z-index: 2;
+    }
+
+    .tri-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      transform-origin: 50% 50%;
+      transform: rotate(0deg);
+      transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.45s ease;
+    }
+
+    .tri-svg {
+      display: block;
+      width: 16px;
+      height: 16px;
+      overflow: visible;
+    }
+
+    .tri-shape {
+      fill: none;
+      stroke: var(--tri-color, #000000);
+      stroke-width: 1.15;
+      stroke-linejoin: miter;
+      transition: stroke 0.45s ease;
+    }
+
+    .tri-hit:hover .tri-wrap {
+      opacity: 0.65;
+    }
+
+    .player-root.is-playing .tri-wrap {
+      transform: rotate(90deg);
+    }
+
+    .player-root.is-loading .tri-wrap {
+      animation: tri-loading 2.2s ease-in-out infinite;
+    }
+
+    @keyframes tri-loading {
+      0%, 100% { opacity: 0.32; }
+      50%      { opacity: 0.88; }
+    }
+
+    .wave-stage {
+      position: relative;
+      flex: 1 1 auto;
+      height: 100%;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .wave-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Unfolding Computer Modern metadata (Group name in black, all else in dark gray) */
+    .meta-fold {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transform: translateY(-5px);
+      transition:
+        grid-template-rows 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.56s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    .player-root.is-playing .meta-fold {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .meta-inner {
+      overflow: hidden;
+    }
+
+    .meta-block {
+      padding: 0 0 8px 2px;
+      font-family: 'ComputerModernRoman', 'Latin Modern Roman', 'STIX Two Math', Georgia, serif;
+      font-size: var(--meta-size, 8.6pt);
+      line-height: 1.40;
+      color: var(--meta-sub-color, #555555);
+      text-align: left;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .meta-line {
+      display: block;
+      margin: 0;
+    }
+
+    .meta-line:empty {
+      display: none;
+    }
+
+    .meta-group {
+      font-weight: 700;
+      color: var(--meta-group-color, #000000);
+      letter-spacing: 0.02em;
+    }
+
+    .meta-title {
+      font-weight: 400;
+      color: var(--meta-sub-color, #555555);
+    }
+
+    .meta-scale {
+      font-weight: 400;
+      color: var(--meta-sub-color, #555555);
+    }
+
+    .meta-duration {
+      font-weight: 400;
+      color: var(--meta-sub-color, #555555);
+      font-variant-numeric: lining-nums tabular-nums;
+      letter-spacing: 0.025em;
+    }
+
+    .meta-sep {
+      opacity: 0.45;
+      margin: 0 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="player-root is-loading" id="playerRoot" role="region" aria-label="Synthesizer Audio Player">
+    <div class="wave-bar" id="waveBar">
+      <button class="tri-hit" id="toggleBtn" type="button" aria-label="Play or Pause">
+        <span class="tri-wrap" id="triWrap">
+          <!-- Equilateral outline triangle centered on its geometric centroid for exact 90° pivot -->
+          <svg class="tri-svg" viewBox="-7 -7 14 14" aria-hidden="true">
+            <polygon class="tri-shape" points="0,-5.8 5.02,2.9 -5.02,2.9" />
+          </svg>
+        </span>
+      </button>
+      <div class="wave-stage" id="waveStage">
+        <canvas class="wave-canvas" id="waveCanvas"></canvas>
+      </div>
+    </div>
+
+    <div class="meta-fold" id="metaFold" aria-hidden="true">
+      <div class="meta-inner">
+        <div class="meta-block" id="metaBlock">
+          <span class="meta-line meta-group" id="metaGroup"></span>
+          <span class="meta-line meta-title" id="metaTitle"></span>
+          <span class="meta-line meta-scale" id="metaScale"></span>
+          <span class="meta-line meta-duration" id="metaDuration"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // Forgiving URL parameter parser (supports literal '#' in colors & scales)
+      //
+      // Template parameters:
+      //   src      : MP3 path or URL (default: Audio/Document1.mp3)
+      //   color    : Richly saturated active bar & △ color (default: #000000)
+      //   gray     : Resting bar color (default: #a8a8a8)
+      //   bg       : Page/bar background color (default: #ffffff)
+      //   w        : Player width in px (default: 940)
+      //   h        : Bar stage height in px (default: 98)
+      //   fs       : Optional metadata font size in pt (default: 8.6)
+      //   group    : A — Group name (bold, #000000 black)
+      //   title    : B — Song title (dark gray #555555)
+      //   scale    : C — Musical scale / synth tuning (dark gray #555555)
+      //   duration : D — Duration (optional; auto-reads from MP3 if omitted)
+      // =========================================================================
+      function parseForgivingParams() {
+        const out = {};
+        const combined = (window.location.search + window.location.hash).replace(/^\?/, '');
+        if (!combined) return out;
+
+        const parts = combined.split('&');
+        for (let i = 0; i < parts.length; i++) {
+          const part = parts[i];
+          if (!part) continue;
+          const eq = part.indexOf('=');
+          if (eq === -1) continue;
+          const rawKey = part.slice(0, eq).trim().toLowerCase();
+          const rawVal = part.slice(eq + 1);
+          let val = rawVal;
+          try {
+            val = decodeURIComponent(rawVal.replace(/\+/g, ' '));
+          } catch (_) {
+            val = rawVal.replace(/\+/g, ' ');
+          }
+          if (rawKey) out[rawKey] = val.trim();
+        }
+        return out;
+      }
+
+      function parseHexRGB(input, fallbackHex) {
+        let clean = (input || '').trim().replace(/^#/, '');
+        if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+          clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+        }
+        if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
+          clean = fallbackHex.replace(/^#/, '');
+        }
+        const r = parseInt(clean.slice(0, 2), 16);
+        const g = parseInt(clean.slice(2, 4), 16);
+        const b = parseInt(clean.slice(4, 6), 16);
+        const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        return { r, g, b, hex: '#' + clean.toLowerCase(), lum };
+      }
+
+      function formatTime(sec) {
+        if (!isFinite(sec) || sec < 0) return '00:00';
+        const total = Math.floor(sec);
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        const mm = String(m).padStart(2, '0');
+        const ss = String(s).padStart(2, '0');
+        return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+      }
+
+      const params = parseForgivingParams();
+      const DEFAULT_AUDIO = 'Audio/Document1.mp3';
+      const audioSrc = params.src || DEFAULT_AUDIO;
+      const customWidth = parseInt(params.w || '940', 10);
+      const customHeight = parseInt(params.h || '98', 10);
+      const customFontSize = parseFloat(params.fs || '8.6');
+
+      const ink = parseHexRGB(params.color, '000000');
+      const baseGray = parseHexRGB(params.gray, 'a8a8a8');
+      const pageBg = parseHexRGB(params.bg, 'ffffff');
+
+      const rootEl = document.getElementById('playerRoot');
+      const waveBarEl = document.getElementById('waveBar');
+      const toggleBtn = document.getElementById('toggleBtn');
+      const stageEl = document.getElementById('waveStage');
+      const canvas = document.getElementById('waveCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const metaFoldEl = document.getElementById('metaFold');
+      const metaGroupEl = document.getElementById('metaGroup');
+      const metaTitleEl = document.getElementById('metaTitle');
+      const metaScaleEl = document.getElementById('metaScale');
+      const metaDurationEl = document.getElementById('metaDuration');
+
+      if (customWidth > 0) rootEl.style.width = customWidth + 'px';
+      if (customHeight > 0) waveBarEl.style.height = customHeight + 'px';
+      if (isFinite(customFontSize) && customFontSize > 0) {
+        document.documentElement.style.setProperty('--meta-size', customFontSize + 'pt');
+      }
+
+      document.documentElement.style.setProperty('--page-bg', pageBg.hex);
+      document.documentElement.style.setProperty('--tri-color', ink.hex);
+
+      // Group name in black (#000000), everything else in dark gray (#555555)
+      // (Automatically adapts if bg is ever set to dark obsidian #000000)
+      if (pageBg.lum < 0.35) {
+        document.documentElement.style.setProperty('--meta-group-color', '#ebebeb');
+        document.documentElement.style.setProperty('--meta-sub-color', '#9e9e9e');
+      } else {
+        document.documentElement.style.setProperty('--meta-group-color', '#000000');
+        document.documentElement.style.setProperty('--meta-sub-color', '#555555');
+      }
+
+      // Populate curatorial metadata (A, B, C, D)
+      let totalDurationLabel = params.duration || '';
+      let lastRenderedTimeKey = '';
+      metaGroupEl.textContent = params.group || '';
+      metaTitleEl.textContent = params.title || '';
+      metaScaleEl.textContent = params.scale || '';
+
+      function updateDurationDisplay(showLive) {
+        const total = totalDurationLabel ||
+          (isFinite(audio.duration) && audio.duration > 0 ? formatTime(audio.duration) : '');
+        if (!total) {
+          if (lastRenderedTimeKey !== '') {
+            metaDurationEl.textContent = '';
+            lastRenderedTimeKey = '';
+          }
+          return;
+        }
+        if (showLive && isFinite(audio.currentTime)) {
+          const elapsed = formatTime(audio.currentTime);
+          const key = `${elapsed}/${total}`;
+          if (key !== lastRenderedTimeKey) {
+            metaDurationEl.innerHTML = `${elapsed}<span class="meta-sep">/</span>${total}`;
+            lastRenderedTimeKey = key;
+          }
+        } else {
+          if (total !== lastRenderedTimeKey) {
+            metaDurationEl.textContent = total;
+            lastRenderedTimeKey = total;
+          }
+        }
+      }
+
+      updateDurationDisplay(false);
+
+      function hasAnyMetadata() {
+        return Boolean(
+          metaGroupEl.textContent ||
+          metaTitleEl.textContent ||
+          metaScaleEl.textContent ||
+          metaDurationEl.textContent
+        );
+      }
+
+      // =========================================================================
+      // Streaming HTML5 Audio + Web Audio Live Synth Resonance Analyser
+      // =========================================================================
+      const audio = new Audio();
+      audio.crossOrigin = 'anonymous';
+      audio.preload = 'metadata';
+      audio.src = encodeURI(decodeURI(audioSrc));
+
+      let audioCtx = null;
+      let analyser = null;
+      let sourceNode = null;
+      let freqData = null;
+
+      function ensureAcousticAnalyser() {
+        if (audioCtx) {
+          if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+          return;
+        }
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AC();
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.86;
+          sourceNode = audioCtx.createMediaElementSource(audio);
+          sourceNode.connect(analyser);
+          analyser.connect(audioCtx.destination);
+          freqData = new Uint8Array(analyser.frequencyBinCount);
+        } catch (_) {
+          analyser = null;
+        }
+      }
+
+      audio.addEventListener('loadedmetadata', () => {
+        if (!params.duration && isFinite(audio.duration) && audio.duration > 0) {
+          totalDurationLabel = formatTime(audio.duration);
+        }
+        updateDurationDisplay(!audio.paused && !audio.ended);
+      });
+
+      // =========================================================================
+      // Variable-Density Acoustic Analysis & Bar Synthesis
+      // Denser, tighter, taller vertical bars where the synth texture is loud,
+      // complex, and multi-layered; gracefully spaced out where music is sparse.
+      // =========================================================================
+      const FEATURE_BINS = 960;
+      let featAmp = null;
+      let featDensity = null;
+      let bars = []; // Computed per canvas width: [{ x, h, w, density }]
+
+      let bloomProgress = 0;
+      let bloomStartTime = 0;
+      let isDragging = false;
+
+      // Synchronized slow organic breath (5.4s) + live synth resonance
+      const BREATH_PERIOD_MS = 5400;
+      let breathPhase = 0;
+      let breathEnvelope = 0;
+      let acousticEnergy = 0;
+      let lastFrameTime = 0;
+
+      function smoothArray(arr, passes) {
+        let cur = Float32Array.from(arr);
+        const next = new Float32Array(arr.length);
+        for (let p = 0; p < passes; p++) {
+          for (let i = 0; i < cur.length; i++) {
+            const a = cur[Math.max(0, i - 2)];
+            const b = cur[Math.max(0, i - 1)];
+            const c = cur[i];
+            const d = cur[Math.min(cur.length - 1, i + 1)];
+            const e = cur[Math.min(cur.length - 1, i + 2)];
+            next[i] = a * 0.1 + b * 0.22 + c * 0.36 + d * 0.22 + e * 0.1;
+          }
+          cur.set(next);
+        }
+        return cur;
+      }
+
+      function buildFeatures(rmsRaw, peakRaw, fluxRaw, zcrRaw) {
+        const n = rmsRaw.length;
+        let maxRms = 1e-6, minRms = Infinity;
+        let maxPeak = 1e-6, minPeak = Infinity;
+        let maxFlux = 1e-6;
+        let maxZcr = 1e-6;
+
+        for (let i = 0; i < n; i++) {
+          if (rmsRaw[i] > maxRms) maxRms = rmsRaw[i];
+          if (rmsRaw[i] > 0 && rmsRaw[i] < minRms) minRms = rmsRaw[i];
+          if (peakRaw[i] > maxPeak) maxPeak = peakRaw[i];
+          if (peakRaw[i] > 0 && peakRaw[i] < minPeak) minPeak = peakRaw[i];
+          if (fluxRaw[i] > maxFlux) maxFlux = fluxRaw[i];
+          if (zcrRaw[i] > maxZcr) maxZcr = zcrRaw[i];
+        }
+        if (!isFinite(minRms)) minRms = 0;
+        if (!isFinite(minPeak)) minPeak = 0;
+
+        const rmsFloor = minRms * 0.45;
+        const peakFloor = minPeak * 0.40;
+        const rmsSpan = Math.max(1e-6, maxRms - rmsFloor);
+        const peakSpan = Math.max(1e-6, maxPeak - peakFloor);
+
+        const amp = new Float32Array(n);
+        const densityRaw = new Float32Array(n);
+
+        for (let i = 0; i < n; i++) {
+          const rn = Math.max(0, (rmsRaw[i] - rmsFloor) / rmsSpan);
+          const pn = Math.max(0, (peakRaw[i] - peakFloor) / peakSpan);
+          const fn = Math.max(0, fluxRaw[i] / maxFlux);
+          const zn = Math.max(0, zcrRaw[i] / maxZcr);
+
+          // Articulated amplitude: preserves crisp micro-peaks between neighboring bars
+          const rawHeight = rn * 0.44 + pn * 0.56;
+          amp[i] = Math.pow(rawHeight, 0.88);
+
+          // True musical density: loudness + spectral flux (multi-element activity) + harmonic richness
+          const complexity = fn * 0.65 + zn * 0.35;
+          densityRaw[i] = Math.min(1, Math.pow(rn * 0.56 + complexity * 0.44, 0.82));
+        }
+
+        featAmp = amp;
+        // Smooth density field gently so spacing transitions breathe fluidly across sections
+        featDensity = smoothArray(densityRaw, 8);
+      }
+
+      // Generate variable-density vertical bars across the current pixel width
+      function rebuildVariableDensityBars() {
+        bars = [];
+        if (!featAmp || !featDensity || cssW <= 20) return;
+
+        const xPad = 8;
+        const startX = xPad;
+        const endX = cssW - xPad;
+        const usableW = Math.max(1, endX - startX);
+        const n = featAmp.length;
+
+        // Subtle deterministic micro-variation so dense chords look richly alive, never sterile
+        let x = startX;
+        let idx = 0;
+        while (x <= endX) {
+          const u = Math.min(1, Math.max(0, (x - startX) / usableW));
+          const pos = u * (n - 1);
+          const i0 = Math.floor(pos);
+          const i1 = Math.min(n - 1, i0 + 1);
+          const frac = pos - i0;
+
+          const d = featDensity[i0] * (1 - frac) + featDensity[i1] * frac;
+
+          // Sample peak energy inside this bar's local acoustic window so crisp transients stand out
+          const halfWin = Math.max(1, Math.round((1 - d * 0.65) * 2.2));
+          let localMax = 0;
+          let localAvg = 0;
+          let count = 0;
+          for (let k = Math.max(0, i0 - halfWin); k <= Math.min(n - 1, i0 + halfWin); k++) {
+            const v = featAmp[k];
+            if (v > localMax) localMax = v;
+            localAvg += v;
+            count++;
+          }
+          localAvg = count > 0 ? localAvg / count : 0;
+
+          // Alternate subtle micro-articulation between peak & body for elegant harmonic rhythm
+          const microArtic = (idx % 2 === 0)
+            ? (localMax * 0.78 + localAvg * 0.22)
+            : (localMax * 0.54 + localAvg * 0.46);
+
+          // Gentle edge taper at very first & last ~1.5%
+          const edge = Math.min(1, u / 0.015, (1 - u) / 0.015);
+          const normH = Math.max(0.035, microArtic * (0.32 + 0.68 * edge));
+
+          // Adaptive bar stroke weight: slightly richer when dense, razor-delicate when sparse
+          const barW = 1.05 + d * 0.55; // 1.05px (sparse) -> 1.60px (dense)
+
+          bars.push({
+            x,
+            h: normH,
+            w: barW,
+            d
+          });
+
+          // Adaptive spacing:
+          //   High musical density (d -> 1): tight, lush 2.25px pitch (~0.7px hair gap)
+          //   Low musical density  (d -> 0): airy, poised 6.6px pitch
+          const spacing = 6.6 - Math.pow(d, 0.92) * 4.35;
+          x += spacing;
+          idx++;
+        }
+      }
+
+      function extractFromAudioBuffer(buffer) {
+        const ch0 = buffer.getChannelData(0);
+        const ch1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
+        const total = ch0.length;
+        const step = Math.max(1, Math.floor(total / FEATURE_BINS));
+        const stride = Math.max(1, Math.floor(step / 260));
+
+        const rms = new Float32Array(FEATURE_BINS);
+        const peak = new Float32Array(FEATURE_BINS);
+        const flux = new Float32Array(FEATURE_BINS);
+        const zcr = new Float32Array(FEATURE_BINS);
+
+        for (let b = 0; b < FEATURE_BINS; b++) {
+          const start = b * step;
+          const end = Math.min(total, start + step);
+          let sumSq = 0;
+          let maxAbs = 0;
+          let diffSum = 0;
+          let crossings = 0;
+          let prev = 0;
+          let count = 0;
+
+          for (let i = start; i < end; i += stride) {
+            const s = ch1 ? (ch0[i] + ch1[i]) * 0.5 : ch0[i];
+            const abs = Math.abs(s);
+            sumSq += s * s;
+            if (abs > maxAbs) maxAbs = abs;
+            diffSum += Math.abs(s - prev);
+            if ((s >= 0 && prev < 0) || (s < 0 && prev >= 0)) crossings++;
+            prev = s;
+            count++;
+          }
+
+          rms[b] = count > 0 ? Math.sqrt(sumSq / count) : 0;
+          peak[b] = maxAbs;
+          flux[b] = count > 0 ? diffSum / count : 0;
+          zcr[b] = count > 0 ? crossings / count : 0;
+        }
+
+        buildFeatures(rms, peak, flux, zcr);
+      }
+
+      async function loadWaveformData() {
+        const encodedUrl = encodeURI(decodeURI(audioSrc));
+        const peaksUrl = encodedUrl.replace(/\.[^/.]+$/, '.peaks.json');
+
+        try {
+          const sidecar = await fetch(peaksUrl);
+          if (sidecar.ok) {
+            const json = await sidecar.json();
+            if (Array.isArray(json.rms) && Array.isArray(json.peak)) {
+              const flux = Array.isArray(json.flux) ? json.flux : json.peak;
+              const zcr = Array.isArray(json.zcr) ? json.zcr : json.rms;
+              buildFeatures(
+                Float32Array.from(json.rms),
+                Float32Array.from(json.peak),
+                Float32Array.from(flux),
+                Float32Array.from(zcr)
+              );
+              finishWaveformLoad();
+              return;
+            }
+          }
+        } catch (_) {}
+
+        try {
+          const resp = await fetch(encodedUrl);
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const arrayBuf = await resp.arrayBuffer();
+          const AC = window.AudioContext || window.webkitAudioContext;
+          const decodeCtx = new AC();
+          const audioBuf = await decodeCtx.decodeAudioData(arrayBuf);
+          if (!params.duration && isFinite(audioBuf.duration) && audioBuf.duration > 0) {
+            totalDurationLabel = formatTime(audioBuf.duration);
+            updateDurationDisplay(!audio.paused && !audio.ended);
+          }
+          extractFromAudioBuffer(audioBuf);
+          if (decodeCtx.close) decodeCtx.close().catch(() => {});
+          finishWaveformLoad();
+        } catch (err) {
+          console.warn('[Synth Player] Could not load or decode audio:', encodedUrl, err);
+          featAmp = null;
+          featDensity = null;
+          bars = [];
+          rootEl.classList.remove('is-loading');
+          cacheDirty = true;
+          requestRender();
+        }
+      }
+
+      function finishWaveformLoad() {
+        rootEl.classList.remove('is-loading');
+        rebuildVariableDensityBars();
+        bloomStartTime = performance.now();
+        bloomProgress = 0;
+        cacheDirty = true;
+        requestRender();
+      }
+
+      // =========================================================================
+      // High-DPI Variable-Density Vertical Bar Renderer (Richly Saturated, Crisp)
+      // =========================================================================
+      let cssW = 0;
+      let cssH = 0;
+      let dpr = 1;
+
+      const offBase = document.createElement('canvas');
+      const offPlayed = document.createElement('canvas');
+      const offPlayedBreath = document.createElement('canvas');
+      const offMasked = document.createElement('canvas');
+      let cacheDirty = true;
+
+      function resizeCanvas() {
+        const rect = stageEl.getBoundingClientRect();
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        cssW = Math.max(10, Math.round(rect.width));
+        cssH = Math.max(10, Math.round(rect.height));
+
+        const pxW = Math.round(cssW * dpr);
+        const pxH = Math.round(cssH * dpr);
+        canvas.width = pxW;
+        canvas.height = pxH;
+        offBase.width = pxW;
+        offBase.height = pxH;
+        offPlayed.width = pxW;
+        offPlayed.height = pxH;
+        offPlayedBreath.width = pxW;
+        offPlayedBreath.height = pxH;
+        offMasked.width = pxW;
+        offMasked.height = pxH;
+
+        rebuildVariableDensityBars();
+        cacheDirty = true;
+        requestRender();
+      }
+
+      function renderBarScene(targetCanvas, color, isActiveLayer, extraBreath, bloom) {
+        const c = targetCanvas.getContext('2d');
+        c.save();
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Opaque background so active saturated bars cleanly replace gray bars with zero fringe
+        c.fillStyle = pageBg.hex;
+        c.fillRect(0, 0, cssW, cssH);
+
+        const xPad = 8;
+        const midY = cssH * 0.5;
+        const maxHalfH = cssH * 0.36;
+
+        if (!bars.length || bloom <= 0.001) {
+          c.strokeStyle = baseGray.hex;
+          c.lineWidth = 0.85;
+          c.beginPath();
+          c.moveTo(xPad, midY);
+          c.lineTo(cssW - xPad, midY);
+          c.stroke();
+          c.restore();
+          return;
+        }
+
+        const rgb = `${color.r}, ${color.g}, ${color.b}`;
+        const isNearBg = Math.abs(color.lum - pageBg.lum) < 0.05;
+
+        // Subtle atmospheric saturation halo during active breath inhale (stays crisp, never mushy)
+        if (isActiveLayer && extraBreath && !isNearBg) {
+          c.save();
+          c.filter = 'blur(3.2px)';
+          c.lineCap = 'round';
+          c.strokeStyle = `rgba(${rgb}, 0.24)`;
+          for (let i = 0; i < bars.length; i++) {
+            const b = bars[i];
+            const halfH = Math.max(1.2, b.h * maxHalfH * 1.04 * bloom);
+            c.lineWidth = b.w + 0.8;
+            c.beginPath();
+            c.moveTo(b.x, midY - halfH);
+            c.lineTo(b.x, midY + halfH);
+            c.stroke();
+          }
+          c.restore();
+        }
+
+        // Crisp, richly saturated vertical bars with refined pill tips
+        c.lineCap = 'round';
+        for (let i = 0; i < bars.length; i++) {
+          const b = bars[i];
+          const halfH = Math.max(0.85, b.h * maxHalfH * bloom);
+
+          if (isActiveLayer) {
+            // Rich full saturation on dense/prominent bars, poised clarity on sparse ticks
+            const alpha = isNearBg ? 1.0 : (0.82 + 0.18 * Math.min(1, b.h * 0.65 + b.d * 0.35));
+            c.strokeStyle = isNearBg ? color.hex : `rgba(${rgb}, ${alpha.toFixed(3)})`;
+          } else {
+            // Refined #a8a8a8 resting bars with delicate tonal depth
+            const alpha = 0.72 + 0.28 * Math.min(1, b.h * 0.6 + b.d * 0.4);
+            c.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+          }
+
+          c.lineWidth = isActiveLayer && extraBreath ? b.w * 1.08 : b.w;
+          c.beginPath();
+          c.moveTo(b.x, midY - halfH);
+          c.lineTo(b.x, midY + halfH);
+          c.stroke();
+        }
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // Main Render Loop: Slow Breath + Live Synth Resonance + Smooth Front Mask
+      // =========================================================================
+      let rafId = null;
+
+      function requestRender() {
+        if (!rafId) {
+          rafId = requestAnimationFrame(renderFrame);
+        }
+      }
+
+      function renderFrame(now) {
+        rafId = null;
+        let needsNextFrame = false;
+
+        const dt = lastFrameTime > 0 ? Math.min(64, now - lastFrameTime) : 16;
+        lastFrameTime = now;
+
+        if (bars.length && bloomProgress < 1) {
+          const t = Math.min(1, Math.max(0, (now - bloomStartTime) / 820));
+          bloomProgress = 1 - Math.pow(1 - t, 3);
+          cacheDirty = true;
+          if (bloomProgress < 1) needsNextFrame = true;
+        }
+
+        if (cacheDirty && cssW > 0 && cssH > 0) {
+          renderBarScene(offBase, baseGray, false, false, bloomProgress);
+          renderBarScene(offPlayed, ink, true, false, bloomProgress);
+          renderBarScene(offPlayedBreath, ink, true, true, bloomProgress);
+          cacheDirty = false;
+        }
+
+        const isPlaying = !audio.paused && !audio.ended;
+        const targetEnv = isPlaying ? 1 : 0;
+        const envSpeed = isPlaying ? 0.0022 : 0.0018;
+        breathEnvelope += (targetEnv - breathEnvelope) * Math.min(1, dt * envSpeed);
+        if (Math.abs(targetEnv - breathEnvelope) < 0.002) {
+          breathEnvelope = targetEnv;
+        }
+
+        let targetAcoustic = 0;
+        if (isPlaying && analyser && freqData) {
+          analyser.getByteFrequencyData(freqData);
+          let lowSum = 0;
+          let midSum = 0;
+          for (let i = 1; i <= 16; i++) lowSum += freqData[i];
+          for (let i = 17; i <= 52; i++) midSum += freqData[i];
+          const lowNorm = lowSum / (16 * 255);
+          const midNorm = midSum / (36 * 255);
+          targetAcoustic = Math.min(1, lowNorm * 0.62 + midNorm * 0.38);
+        }
+        const acousticRate = targetAcoustic > acousticEnergy ? 0.006 : 0.0026;
+        acousticEnergy += (targetAcoustic - acousticEnergy) * Math.min(1, dt * acousticRate);
+        if (!isPlaying && acousticEnergy < 0.002) acousticEnergy = 0;
+
+        if (breathEnvelope > 0.001 || acousticEnergy > 0.002) {
+          breathPhase = (breathPhase + (dt / BREATH_PERIOD_MS) * Math.PI * 2) % (Math.PI * 2);
+          needsNextFrame = true;
+        } else {
+          breathPhase = 0;
+        }
+
+        const breathCycle = 0.5 - 0.5 * Math.cos(breathPhase);
+        const combinedLife = Math.min(1, (breathCycle * 0.72 + acousticEnergy * 0.58) * breathEnvelope);
+
+        if (isPlaying) {
+          updateDurationDisplay(true);
+        }
+
+        const xPad = 8;
+        const usableW = cssW - xPad * 2;
+        const midY = cssH * 0.5;
+        const duration = audio.duration && isFinite(audio.duration) ? audio.duration : 0;
+        const progress = duration > 0 ? Math.min(1, Math.max(0, audio.currentTime / duration)) : 0;
+        const playX = xPad + progress * usableW;
+
+        // Subtle breathing vertical swell matching the Chamber player's meditative rhythm
+        const barBreathScaleY = 1 + (combinedLife - 0.14 * breathEnvelope) * 0.10;
+
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = pageBg.hex;
+        ctx.fillRect(0, 0, cssW, cssH);
+
+        ctx.translate(0, midY);
+        ctx.scale(1, barBreathScaleY);
+        ctx.translate(0, -midY);
+
+        // 1. Resting #a8a8a8 variable-density bars
+        ctx.drawImage(offBase, 0, 0, cssW, cssH);
+
+        // 2. Richly saturated active bars with smooth GPU gradient front
+        if (progress > 0.0005 && bars.length) {
+          const mCtx = offMasked.getContext('2d');
+          mCtx.save();
+          mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          mCtx.globalCompositeOperation = 'source-over';
+          mCtx.clearRect(0, 0, cssW, cssH);
+
+          mCtx.drawImage(offPlayed, 0, 0, cssW, cssH);
+
+          if (combinedLife > 0.01) {
+            mCtx.globalAlpha = combinedLife * 0.85;
+            mCtx.drawImage(offPlayedBreath, 0, 0, cssW, cssH);
+            mCtx.globalAlpha = 1;
+          }
+
+          const feather = 26;
+          const gradStart = Math.max(0, playX - feather * 0.5);
+          const gradEnd = Math.min(cssW, playX + feather * 0.5);
+          const maskGrad = mCtx.createLinearGradient(gradStart, 0, gradEnd, 0);
+          maskGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+          maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+          mCtx.globalCompositeOperation = 'destination-in';
+          mCtx.fillStyle = maskGrad;
+          mCtx.fillRect(0, 0, cssW, cssH);
+          mCtx.restore();
+
+          ctx.drawImage(offMasked, 0, 0, cssW, cssH);
+        }
+
+        ctx.restore();
+
+        if (isPlaying) {
+          needsNextFrame = true;
+        }
+        if (needsNextFrame) {
+          requestRender();
+        }
+      }
+
+      // =========================================================================
+      // Interaction: △ or Space toggles play/pause & unfolds Computer Modern metadata
+      // =========================================================================
+      function setPlayingUI(playing) {
+        rootEl.classList.toggle('is-playing', playing);
+        metaFoldEl.setAttribute('aria-hidden', String(!(playing && hasAnyMetadata())));
+        updateDurationDisplay(playing);
+      }
+
+      function togglePlay() {
+        ensureAcousticAnalyser();
+        if (audio.paused) {
+          audio.play().catch(() => {});
+        } else {
+          audio.pause();
+        }
+      }
+
+      function seekFromClientX(clientX, autoPlay) {
+        const rect = stageEl.getBoundingClientRect();
+        const xPad = 8;
+        const usableW = Math.max(1, rect.width - xPad * 2);
+        const rel = Math.min(1, Math.max(0, (clientX - rect.left - xPad) / usableW));
+        ensureAcousticAnalyser();
+
+        if (audio.duration && isFinite(audio.duration)) {
+          audio.currentTime = rel * audio.duration;
+        } else {
+          const onMeta = () => {
+            if (isFinite(audio.duration)) audio.currentTime = rel * audio.duration;
+            audio.removeEventListener('loadedmetadata', onMeta);
+          };
+          audio.addEventListener('loadedmetadata', onMeta);
+        }
+
+        if (autoPlay && audio.paused) {
+          audio.play().catch(() => {});
+        }
+        updateDurationDisplay(!audio.paused && !audio.ended);
+        requestRender();
+      }
+
+      toggleBtn.addEventListener('click', togglePlay);
+
+      stageEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        isDragging = true;
+        stageEl.setPointerCapture(e.pointerId);
+        seekFromClientX(e.clientX, true);
+      });
+
+      stageEl.addEventListener('pointermove', (e) => {
+        if (isDragging) {
+          seekFromClientX(e.clientX, false);
+        }
+      });
+
+      stageEl.addEventListener('pointerup', (e) => {
+        if (isDragging) {
+          isDragging = false;
+          try { stageEl.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlay();
+        } else if (e.code === 'ArrowRight' && isFinite(audio.duration)) {
+          audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+          updateDurationDisplay(!audio.paused && !audio.ended);
+          requestRender();
+        } else if (e.code === 'ArrowLeft' && isFinite(audio.duration)) {
+          audio.currentTime = Math.max(0, audio.currentTime - 5);
+          updateDurationDisplay(!audio.paused && !audio.ended);
+          requestRender();
+        }
+      });
+
+      audio.addEventListener('play', () => {
+        setPlayingUI(true);
+        lastFrameTime = performance.now();
+        requestRender();
+      });
+
+      audio.addEventListener('pause', () => {
+        setPlayingUI(false);
+        requestRender();
+      });
+
+      audio.addEventListener('ended', () => {
+        setPlayingUI(false);
+        requestRender();
+      });
+
+      audio.addEventListener('timeupdate', requestRender);
+      audio.addEventListener('seeked', requestRender);
+
+      if (window.ResizeObserver) {
+        new ResizeObserver(resizeCanvas).observe(stageEl);
+      } else {
+        window.addEventListener('resize', resizeCanvas);
+      }
+
+      resizeCanvas();
+      loadWaveformData();
+    })();
+  </script>
+</body>
+</html>
