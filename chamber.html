@@ -281,6 +281,9 @@
       //   scale    : Line 4 — Temperament / scale / instrument note in EB Garamond Italic (#6E5A2C)
       //   duration : Line 5 — Live elapsed / total duration in EB Garamond Italic (auto-reads MP3 if omitted)
       // =========================================================================
+      const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
       function parseForgivingParams() {
         const out = {};
         const combined = (window.location.search + window.location.hash).replace(/^\?/, '');
@@ -525,6 +528,7 @@
       let freqData = null;
 
       function ensureAcousticAnalyser() {
+        if (isMobile) return;
         if (audioCtx) {
           if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
           return;
@@ -676,21 +680,31 @@
           }
         } catch (_) {}
 
+        let arrayBuf = null;
+        let audioBuf = null;
+        let decodeCtx = null;
         try {
           const resp = await fetch(encodedUrl);
           if (!resp.ok) throw new Error('HTTP ' + resp.status);
-          const arrayBuf = await resp.arrayBuffer();
+          arrayBuf = await resp.arrayBuffer();
           const AC = window.AudioContext || window.webkitAudioContext;
-          const decodeCtx = new AC();
-          const audioBuf = await decodeCtx.decodeAudioData(arrayBuf);
+          decodeCtx = new AC();
+          audioBuf = await decodeCtx.decodeAudioData(arrayBuf);
+          arrayBuf = null;
           if (!params.duration && isFinite(audioBuf.duration) && audioBuf.duration > 0) {
             totalDurationLabel = formatTime(audioBuf.duration);
             updateDurationDisplay(!audio.paused && !audio.ended);
           }
           extractFromAudioBuffer(audioBuf);
-          if (decodeCtx.close) decodeCtx.close().catch(() => {});
+          audioBuf = null;
+          if (decodeCtx && decodeCtx.close) decodeCtx.close().catch(() => {});
+          decodeCtx = null;
           finishWaveformLoad();
         } catch (err) {
+          arrayBuf = null;
+          audioBuf = null;
+          if (decodeCtx && decodeCtx.close) decodeCtx.close().catch(() => {});
+          decodeCtx = null;
           console.warn('[Chamber Player] Could not load or decode audio:', encodedUrl, err);
           waveUpper = null;
           waveLower = null;
@@ -725,7 +739,7 @@
 
       function resizeCanvas() {
         const rect = stageEl.getBoundingClientRect();
-        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2.0);
         cssW = Math.max(10, Math.round(rect.width));
         cssH = Math.max(10, Math.round(rect.height));
 
