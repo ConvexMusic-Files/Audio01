@@ -16,7 +16,6 @@
     crossorigin="anonymous"
   ></script>
   <style>
-    /* Computer Modern Roman + Codex specialty math scripts */
     @font-face {
       font-family: 'ComputerModernRoman';
       src: url('https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/fonts/KaTeX_Main-Regular.woff2') format('woff2');
@@ -176,7 +175,7 @@
       height: 100%;
     }
 
-    /* Unfolding Computer Modern metadata + LaTeX/Ralph-Smith formula line */
+    /* Unfolding Computer Modern metadata + Line 2 darker-gray formula */
     .meta-fold {
       display: grid;
       grid-template-rows: 0fr;
@@ -220,7 +219,7 @@
       display: none;
     }
 
-    /* Dense, touching-serif Computer Modern uppercase group title (matches SYNTHESIZER / PHASEI) */
+    /* Line 1: Dense, touching-serif Computer Modern uppercase group title (#000000) */
     .meta-group {
       font-family: 'ComputerModernRoman', 'STIX Two Math', serif;
       font-weight: 400;
@@ -233,17 +232,7 @@
       margin-bottom: 1px;
     }
 
-    .meta-title {
-      font-weight: 400;
-      color: var(--meta-sub-color, #555555);
-    }
-
-    .meta-scale {
-      font-weight: 400;
-      color: var(--meta-sub-color, #555555);
-    }
-
-    /* Mathematical formula line — 2nd line, slightly darker gray than lines 3–5 */
+    /* Line 2: Mathematical formula in slightly darker gray (#2b2b2b) */
     .meta-formula {
       font-weight: 400;
       color: var(--meta-formula-color, #2b2b2b);
@@ -256,10 +245,15 @@
       color: var(--meta-formula-color, #2b2b2b);
     }
 
-    /* Codex helper classes in case raw script spans are ever passed */
-    .ms-rsfs { font-family: 'RalphSmithScript', serif; }
-    .ms-eufm { font-family: 'EulerFraktur', serif; }
-    .ms-amsbb { font-family: 'AMSBlackboard', serif; }
+    .meta-title {
+      font-weight: 400;
+      color: var(--meta-sub-color, #555555);
+    }
+
+    .meta-scale {
+      font-weight: 400;
+      color: var(--meta-sub-color, #555555);
+    }
 
     .meta-duration {
       font-weight: 400;
@@ -279,7 +273,6 @@
     <div class="wave-bar" id="waveBar">
       <button class="tri-hit" id="toggleBtn" type="button" aria-label="Play or Pause">
         <span class="tri-wrap" id="triWrap">
-          <!-- Equilateral outline triangle centered on its geometric centroid for exact 90° pivot -->
           <svg class="tri-svg" viewBox="-7 -7 14 14" aria-hidden="true">
             <polygon class="tri-shape" points="0,-5.8 5.02,2.9 -5.02,2.9" />
           </svg>
@@ -307,25 +300,10 @@
     (function () {
       'use strict';
 
-      // =========================================================================
-      // Forgiving URL parameter parser:
-      // - Preserves literal '#' signs (colors like #C1C48B, keys like C#)
-      // - Preserves literal '+' and '=' signs inside 'formula' (LaTeX math!)
-      //
-      // Template parameters:
-      //   src      : MP3 path or URL (default: Audio/Document1.mp3)
-      //   color    : Richly saturated active bar & △ color (default: #000000)
-      //   gray     : Resting bar color (default: #a8a8a8)
-      //   bg       : Page/bar background color (default: #ffffff)
-      //   w        : Player width in px (default: 940)
-      //   h        : Bar stage height in px (default: 98)
-      //   fs       : Optional metadata font size in pt (default: 8.6)
-      //   group    : A — Dense uppercase Computer Modern group title (#000000)
-      //   title    : B — Song title (dark gray #555555)
-      //   scale    : C — Musical scale / synth tuning (dark gray #555555)
-      //   formula  : E — LaTeX formula supporting Ralph Smith \mathscr{...}, \mathfrak, \mathbb, etc.
-      //   duration : D — Duration (optional; auto-reads from MP3 if omitted)
-      // =========================================================================
+      // Detect mobile/touch devices to keep GPU memory & AudioContext ultra-lightweight
+      const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
       function parseForgivingParams() {
         const out = {};
         const combined = (window.location.search + window.location.hash).replace(/^\?/, '');
@@ -339,7 +317,6 @@
           if (eq === -1) continue;
           const rawKey = part.slice(0, eq).trim().toLowerCase();
           const rawVal = part.slice(eq + 1);
-          // Keep literal '+' intact in math formulas!
           const preDecoded = rawKey === 'formula' ? rawVal : rawVal.replace(/\+/g, ' ');
           let val = preDecoded;
           try {
@@ -388,6 +365,7 @@
       const ink = parseHexRGB(params.color, '000000');
       const baseGray = parseHexRGB(params.gray, 'a8a8a8');
       const pageBg = parseHexRGB(params.bg, 'ffffff');
+      const isNearBg = Math.abs(ink.lum - pageBg.lum) < 0.05;
 
       const rootEl = document.getElementById('playerRoot');
       const waveBarEl = document.getElementById('waveBar');
@@ -398,9 +376,9 @@
 
       const metaFoldEl = document.getElementById('metaFold');
       const metaGroupEl = document.getElementById('metaGroup');
+      const metaFormulaEl = document.getElementById('metaFormula');
       const metaTitleEl = document.getElementById('metaTitle');
       const metaScaleEl = document.getElementById('metaScale');
-      const metaFormulaEl = document.getElementById('metaFormula');
       const metaDurationEl = document.getElementById('metaDuration');
 
       if (customWidth > 0) rootEl.style.width = customWidth + 'px';
@@ -422,14 +400,12 @@
         document.documentElement.style.setProperty('--meta-sub-color', '#555555');
       }
 
-      // Populate curatorial metadata (Group, Title, Scale, Formula, Duration)
       let totalDurationLabel = params.duration || '';
       let lastRenderedTimeKey = '';
       metaGroupEl.textContent = params.group || '';
       metaTitleEl.textContent = params.title || '';
       metaScaleEl.textContent = params.scale || '';
 
-      // Render LaTeX formula via KaTeX (supports \mathscr Ralph Smith Formal Script, \mathfrak, \mathbb, etc.)
       const rawFormula = params.formula || '';
       function renderFormulaLine() {
         if (!rawFormula) {
@@ -442,7 +418,8 @@
               throwOnError: false,
               displayMode: false,
               strict: false,
-              trust: false
+              trust: false,
+              macros: { '\\mathds': '\\mathbb{#1}' }
             });
             return;
           } catch (_) {}
@@ -489,15 +466,16 @@
       function hasAnyMetadata() {
         return Boolean(
           metaGroupEl.textContent ||
+          rawFormula ||
           metaTitleEl.textContent ||
           metaScaleEl.textContent ||
-          rawFormula ||
           metaDurationEl.textContent
         );
       }
 
       // =========================================================================
-      // Streaming HTML5 Audio + Web Audio Live Synth Resonance Analyser
+      // Streaming HTML5 Audio (live AudioContext analyser enabled on desktop only;
+      // mobile uses pure HTML5 streaming to avoid WebKit/Android OOM black screens)
       // =========================================================================
       const audio = new Audio();
       audio.crossOrigin = 'anonymous';
@@ -510,6 +488,7 @@
       let freqData = null;
 
       function ensureAcousticAnalyser() {
+        if (isMobile) return;
         if (audioCtx) {
           if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
           return;
@@ -537,10 +516,9 @@
       });
 
       // =========================================================================
-      // High-Density Variable-Pitch Vertical Bar Analysis (~2x+ bars, nearly
-      // touching at peak acoustic density, gracefully opening up in sparse music)
+      // High-Density Variable-Pitch Vertical Bar Analysis
       // =========================================================================
-      const FEATURE_BINS = 1600;
+      const FEATURE_BINS = isMobile ? 800 : 1600;
       let featAmp = null;
       let featDensity = null;
       let bars = [];
@@ -612,12 +590,9 @@
         }
 
         featAmp = amp;
-        featDensity = smoothArray(densityRaw, 10);
+        featDensity = smoothArray(densityRaw, isMobile ? 6 : 10);
       }
 
-      // Generate ultra-dense adaptive vertical bars (~500+ across 900px):
-      // Nearly touching (~0.30px hair gap) at highest acoustic density,
-      // gracefully opening out in sparser passages.
       function rebuildVariableDensityBars() {
         bars = [];
         if (!featAmp || !featDensity || cssW <= 20) return;
@@ -651,7 +626,6 @@
           }
           localAvg = count > 0 ? localAvg / count : 0;
 
-          // Fine micro-articulation so tightly packed bars shimmer with true acoustic texture
           const microArtic = (idx % 2 === 0)
             ? (localMax * 0.80 + localAvg * 0.20)
             : (localMax * 0.52 + localAvg * 0.48);
@@ -659,13 +633,14 @@
           const edge = Math.min(1, u / 0.014, (1 - u) / 0.014);
           const normH = Math.max(0.032, microArtic * (0.30 + 0.70 * edge));
 
-          // Fine, richly engraved stroke weight:
-          //   Peak density (d -> 1): 0.98px bar on 1.28px pitch (~0.30px hair slit — nearly touching!)
-          //   Sparse       (d -> 0): 0.74px bar on 3.65px pitch (delicate airy spacing)
           const barW = 0.74 + d * 0.26;
           const spacing = 3.65 - Math.pow(d, 0.90) * 2.37;
 
-          bars.push({ x, h: normH, w: barW, d });
+          // Precompute resting & active alphas for zero-allocation 60fps drawing
+          const baseAlpha = 0.72 + 0.28 * Math.min(1, normH * 0.6 + d * 0.4);
+          const activeAlpha = isNearBg ? 1.0 : (0.84 + 0.16 * Math.min(1, normH * 0.65 + d * 0.35));
+
+          bars.push({ x, h: normH, w: barW, d, baseAlpha, activeAlpha });
           x += spacing;
           idx++;
         }
@@ -676,7 +651,7 @@
         const ch1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
         const total = ch0.length;
         const step = Math.max(1, Math.floor(total / FEATURE_BINS));
-        const stride = Math.max(1, Math.floor(step / 180));
+        const stride = Math.max(1, Math.floor(step / (isMobile ? 96 : 180)));
 
         const rms = new Float32Array(FEATURE_BINS);
         const peak = new Float32Array(FEATURE_BINS);
@@ -736,27 +711,36 @@
           }
         } catch (_) {}
 
+        let arrayBuf = null;
+        let audioBuf = null;
+        let decodeCtx = null;
         try {
           const resp = await fetch(encodedUrl);
           if (!resp.ok) throw new Error('HTTP ' + resp.status);
-          const arrayBuf = await resp.arrayBuffer();
+          arrayBuf = await resp.arrayBuffer();
           const AC = window.AudioContext || window.webkitAudioContext;
-          const decodeCtx = new AC();
-          const audioBuf = await decodeCtx.decodeAudioData(arrayBuf);
+          decodeCtx = new AC();
+          audioBuf = await decodeCtx.decodeAudioData(arrayBuf);
+          arrayBuf = null; // Release raw MP3 bytes immediately for mobile GC
           if (!params.duration && isFinite(audioBuf.duration) && audioBuf.duration > 0) {
             totalDurationLabel = formatTime(audioBuf.duration);
             updateDurationDisplay(!audio.paused && !audio.ended);
           }
           extractFromAudioBuffer(audioBuf);
-          if (decodeCtx.close) decodeCtx.close().catch(() => {});
+          audioBuf = null; // Release large decoded PCM buffer immediately!
+          if (decodeCtx && decodeCtx.close) decodeCtx.close().catch(() => {});
+          decodeCtx = null;
           finishWaveformLoad();
         } catch (err) {
+          arrayBuf = null;
+          audioBuf = null;
+          if (decodeCtx && decodeCtx.close) decodeCtx.close().catch(() => {});
+          decodeCtx = null;
           console.warn('[Synth Player] Could not load or decode audio:', encodedUrl, err);
           featAmp = null;
           featDensity = null;
           bars = [];
           rootEl.classList.remove('is-loading');
-          cacheDirty = true;
           requestRender();
         }
       }
@@ -766,118 +750,30 @@
         rebuildVariableDensityBars();
         bloomStartTime = performance.now();
         bloomProgress = 0;
-        cacheDirty = true;
         requestRender();
       }
 
       // =========================================================================
-      // High-DPI Ultra-Dense Vertical Bar Renderer
+      // Ultra-Light Single-Canvas Direct Bar Renderer (ZERO offscreen canvases,
+      // ZERO GPU blur filters, ZERO destination-in masks -> 100% mobile crash-proof!)
       // =========================================================================
       let cssW = 0;
       let cssH = 0;
       let dpr = 1;
 
-      const offBase = document.createElement('canvas');
-      const offPlayed = document.createElement('canvas');
-      const offPlayedBreath = document.createElement('canvas');
-      const offMasked = document.createElement('canvas');
-      let cacheDirty = true;
-
       function resizeCanvas() {
         const rect = stageEl.getBoundingClientRect();
-        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2.0);
         cssW = Math.max(10, Math.round(rect.width));
         cssH = Math.max(10, Math.round(rect.height));
 
-        const pxW = Math.round(cssW * dpr);
-        const pxH = Math.round(cssH * dpr);
-        canvas.width = pxW;
-        canvas.height = pxH;
-        offBase.width = pxW;
-        offBase.height = pxH;
-        offPlayed.width = pxW;
-        offPlayed.height = pxH;
-        offPlayedBreath.width = pxW;
-        offPlayedBreath.height = pxH;
-        offMasked.width = pxW;
-        offMasked.height = pxH;
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
 
         rebuildVariableDensityBars();
-        cacheDirty = true;
         requestRender();
       }
 
-      function renderBarScene(targetCanvas, color, isActiveLayer, extraBreath, bloom) {
-        const c = targetCanvas.getContext('2d');
-        c.save();
-        c.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-        c.fillStyle = pageBg.hex;
-        c.fillRect(0, 0, cssW, cssH);
-
-        const xPad = 8;
-        const midY = cssH * 0.5;
-        const maxHalfH = cssH * 0.36;
-
-        if (!bars.length || bloom <= 0.001) {
-          c.strokeStyle = baseGray.hex;
-          c.lineWidth = 0.85;
-          c.beginPath();
-          c.moveTo(xPad, midY);
-          c.lineTo(cssW - xPad, midY);
-          c.stroke();
-          c.restore();
-          return;
-        }
-
-        const rgb = `${color.r}, ${color.g}, ${color.b}`;
-        const isNearBg = Math.abs(color.lum - pageBg.lum) < 0.05;
-
-        // Subtle atmospheric saturation halo during active breath inhale
-        if (isActiveLayer && extraBreath && !isNearBg) {
-          c.save();
-          c.filter = 'blur(2.6px)';
-          c.lineCap = 'round';
-          c.strokeStyle = `rgba(${rgb}, 0.20)`;
-          for (let i = 0; i < bars.length; i++) {
-            const b = bars[i];
-            const halfH = Math.max(1.1, b.h * maxHalfH * 1.04 * bloom);
-            c.lineWidth = b.w + 0.5;
-            c.beginPath();
-            c.moveTo(b.x, midY - halfH);
-            c.lineTo(b.x, midY + halfH);
-            c.stroke();
-          }
-          c.restore();
-        }
-
-        // Crisp, richly saturated fine vertical bars
-        c.lineCap = 'round';
-        for (let i = 0; i < bars.length; i++) {
-          const b = bars[i];
-          const halfH = Math.max(0.8, b.h * maxHalfH * bloom);
-
-          if (isActiveLayer) {
-            const alpha = isNearBg ? 1.0 : (0.84 + 0.16 * Math.min(1, b.h * 0.65 + b.d * 0.35));
-            c.strokeStyle = isNearBg ? color.hex : `rgba(${rgb}, ${alpha.toFixed(3)})`;
-          } else {
-            const alpha = 0.72 + 0.28 * Math.min(1, b.h * 0.6 + b.d * 0.4);
-            c.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
-          }
-
-          c.lineWidth = isActiveLayer && extraBreath ? b.w * 1.06 : b.w;
-          c.beginPath();
-          c.moveTo(b.x, midY - halfH);
-          c.lineTo(b.x, midY + halfH);
-          c.stroke();
-        }
-
-        c.restore();
-      }
-
-      // =========================================================================
-      // Main Render Loop: Slow Breath + Live Synth Resonance + Smooth Front Mask
-      // =========================================================================
       let rafId = null;
 
       function requestRender() {
@@ -896,15 +792,7 @@
         if (bars.length && bloomProgress < 1) {
           const t = Math.min(1, Math.max(0, (now - bloomStartTime) / 820));
           bloomProgress = 1 - Math.pow(1 - t, 3);
-          cacheDirty = true;
           if (bloomProgress < 1) needsNextFrame = true;
-        }
-
-        if (cacheDirty && cssW > 0 && cssH > 0) {
-          renderBarScene(offBase, baseGray, false, false, bloomProgress);
-          renderBarScene(offPlayed, ink, true, false, bloomProgress);
-          renderBarScene(offPlayedBreath, ink, true, true, bloomProgress);
-          cacheDirty = false;
         }
 
         const isPlaying = !audio.paused && !audio.ended;
@@ -922,9 +810,7 @@
           let midSum = 0;
           for (let i = 1; i <= 16; i++) lowSum += freqData[i];
           for (let i = 17; i <= 52; i++) midSum += freqData[i];
-          const lowNorm = lowSum / (16 * 255);
-          const midNorm = midSum / (36 * 255);
-          targetAcoustic = Math.min(1, lowNorm * 0.62 + midNorm * 0.38);
+          targetAcoustic = Math.min(1, (lowSum / (16 * 255)) * 0.62 + (midSum / (36 * 255)) * 0.38);
         }
         const acousticRate = targetAcoustic > acousticEnergy ? 0.006 : 0.0026;
         acousticEnergy += (targetAcoustic - acousticEnergy) * Math.min(1, dt * acousticRate);
@@ -947,51 +833,73 @@
         const xPad = 8;
         const usableW = cssW - xPad * 2;
         const midY = cssH * 0.5;
+        const maxHalfH = cssH * 0.36;
         const duration = audio.duration && isFinite(audio.duration) ? audio.duration : 0;
         const progress = duration > 0 ? Math.min(1, Math.max(0, audio.currentTime / duration)) : 0;
         const playX = xPad + progress * usableW;
 
         const barBreathScaleY = 1 + (combinedLife - 0.14 * breathEnvelope) * 0.10;
+        const strokeBreathBoost = 1 + combinedLife * 0.08;
 
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.fillStyle = pageBg.hex;
         ctx.fillRect(0, 0, cssW, cssH);
 
-        ctx.translate(0, midY);
-        ctx.scale(1, barBreathScaleY);
-        ctx.translate(0, -midY);
+        if (!bars.length || bloomProgress <= 0.001) {
+          ctx.strokeStyle = baseGray.hex;
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.moveTo(xPad, midY);
+          ctx.lineTo(cssW - xPad, midY);
+          ctx.stroke();
+          ctx.restore();
+          if (isPlaying) needsNextFrame = true;
+          if (needsNextFrame) requestRender();
+          return;
+        }
 
-        ctx.drawImage(offBase, 0, 0, cssW, cssH);
+        // Direct, single-pass crisp bar rendering with smooth RGB transition across the 24px playhead front
+        const featherHalf = 12;
+        const frontStart = playX - featherHalf;
+        const frontEnd = playX + featherHalf;
+        const hasProgress = progress > 0.0005;
+        const scaleH = maxHalfH * bloomProgress * barBreathScaleY;
 
-        if (progress > 0.0005 && bars.length) {
-          const mCtx = offMasked.getContext('2d');
-          mCtx.save();
-          mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          mCtx.globalCompositeOperation = 'source-over';
-          mCtx.clearRect(0, 0, cssW, cssH);
+        ctx.lineCap = 'round';
 
-          mCtx.drawImage(offPlayed, 0, 0, cssW, cssH);
+        for (let i = 0; i < bars.length; i++) {
+          const b = bars[i];
+          const halfH = Math.max(0.8, b.h * scaleH);
 
-          if (combinedLife > 0.01) {
-            mCtx.globalAlpha = combinedLife * 0.85;
-            mCtx.drawImage(offPlayedBreath, 0, 0, cssW, cssH);
-            mCtx.globalAlpha = 1;
+          let r, g, bl, a, lw;
+          if (!hasProgress || b.x >= frontEnd) {
+            // Unplayed resting #a8a8a8 bar
+            r = baseGray.r; g = baseGray.g; bl = baseGray.b;
+            a = b.baseAlpha;
+            lw = b.w;
+          } else if (b.x <= frontStart) {
+            // Played richly saturated active bar
+            r = ink.r; g = ink.g; bl = ink.b;
+            a = b.activeAlpha;
+            lw = b.w * strokeBreathBoost;
+          } else {
+            // Smooth continuous color interpolation across the 24px playback front (zero flicker!)
+            const u = (b.x - frontStart) / (featherHalf * 2);
+            const t = u * u * (3 - 2 * u); // smoothstep 0 (played) -> 1 (unplayed)
+            r = Math.round(ink.r + (baseGray.r - ink.r) * t);
+            g = Math.round(ink.g + (baseGray.g - ink.g) * t);
+            bl = Math.round(ink.b + (baseGray.b - ink.b) * t);
+            a = b.activeAlpha + (b.baseAlpha - b.activeAlpha) * t;
+            lw = b.w * (strokeBreathBoost + (1 - strokeBreathBoost) * t);
           }
 
-          const feather = 24;
-          const gradStart = Math.max(0, playX - feather * 0.5);
-          const gradEnd = Math.min(cssW, playX + feather * 0.5);
-          const maskGrad = mCtx.createLinearGradient(gradStart, 0, gradEnd, 0);
-          maskGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
-          maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-          mCtx.globalCompositeOperation = 'destination-in';
-          mCtx.fillStyle = maskGrad;
-          mCtx.fillRect(0, 0, cssW, cssH);
-          mCtx.restore();
-
-          ctx.drawImage(offMasked, 0, 0, cssW, cssH);
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${bl}, ${a.toFixed(3)})`;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.moveTo(b.x, midY - halfH);
+          ctx.lineTo(b.x, midY + halfH);
+          ctx.stroke();
         }
 
         ctx.restore();
